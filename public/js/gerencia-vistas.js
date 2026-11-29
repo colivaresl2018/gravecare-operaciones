@@ -6,7 +6,7 @@
  * El `doc` se inyecta para poder probarlo sin navegador.
  */
 
-import { variacion as variacionDe } from './gerencia-calculos.js?v=ger1'; // misma URL que usa la página: un solo módulo en memoria
+import { variacion as variacionDe } from './gerencia-calculos.js?v=ger2'; // misma URL que usa la página: un solo módulo en memoria
 
 const SEPARADOR_MILES = /\B(?=(\d{3})+(?!\d))/g;
 
@@ -79,6 +79,33 @@ export function filasOC(resultado) {
   ];
 }
 
+/** Filas de «Planes vendidos», «Niveles» y «Tipo de servicio»: etiqueta, órdenes, monto neto y % del monto. */
+export function filasParticipacion(lista, textoVacio) {
+  if (!lista.length) return [{ celdas: [celda(textoVacio)], vacia: true }];
+  return lista.map((x) => ({ celdas: [celda(x.etiqueta), celda(String(x.cantidad), { num: true }), celda(formatoPeso(x.monto), { num: true }), celda(formatoPorcentaje(x.porcentaje), { num: true })] }));
+}
+
+/** Estado de resultados gerencial: ingresos, gastos por categoría, resultado y margen (el IVA va aparte, en filasIva). */
+export function filasEstadoResultados(er) {
+  const fila = (concepto, monto, extra = {}, celdaConcepto = {}) => ({ celdas: [celda(concepto, celdaConcepto), celda(monto, { num: true, tono: extra.tono })], total: extra.total });
+  return [
+    fila('Ventas por órdenes pagadas', formatoPeso(er.ingresos.ventasOrdenes)),
+    fila('Ingresos manuales', formatoPeso(er.ingresos.ingresosManuales)),
+    fila('(−) Notas de crédito', formatoPeso(er.ingresos.notasCredito)),
+    fila('Ingresos netos', formatoPeso(er.ingresos.total), { total: true }),
+    ...er.gastos.map((g) => fila(g.categoria, formatoPeso(g.monto), {}, { sangria: true })),
+    fila('Gastos netos', formatoPeso(er.gastosTotal), { total: true }),
+    fila('Resultado del período', formatoPeso(er.resultado), { total: true, tono: er.resultado < 0 ? 'negativo' : '' }),
+    fila('Margen sobre ingresos', er.margen === null ? 'Sin ingresos' : formatoPorcentaje(er.margen)),
+  ];
+}
+
+/** IVA del período, aparte del resultado: débito, crédito y saldo estimado. */
+export function filasIva(er) {
+  const fila = (concepto, monto, total) => ({ celdas: [celda(concepto), celda(formatoPeso(monto), { num: true })], total });
+  return [fila('IVA débito (ventas)', er.iva.debito), fila('IVA crédito (compras y gastos)', er.iva.credito), fila('IVA por pagar estimado', er.iva.saldo, true)];
+}
+
 /** Línea de cobertura (R16): qué se leyó y qué quedó fuera, para que se vea la calidad del dato. */
 export function textoCobertura(c, hora) {
   const sinFecha = c.sinFecha ? `, ${c.sinFecha} sin fecha (no se cuentan)` : '';
@@ -111,7 +138,7 @@ export function pintarFilas(doc, tbody, filas) {
     const tr = agregar(doc, tbody, 'tr', '', `border-t border-slate-100 ${f.total ? 'font-bold bg-slate-50' : ''}`);
     f.celdas.forEach((c, i) => {
       const colspan = f.vacia && i === 0;
-      const td = agregar(doc, tr, 'td', c.texto, `px-3 py-2 text-xs ${c.num ? 'text-right tabular-nums' : ''} ${c.tono === 'negativo' ? 'text-rose-700 font-semibold' : 'text-slate-700'}`);
+      const td = agregar(doc, tr, 'td', c.texto, `px-3 py-2 text-xs ${c.num ? 'text-right tabular-nums' : ''} ${c.sangria ? 'pl-6' : ''} ${c.tono === 'negativo' ? 'text-rose-700 font-semibold' : 'text-slate-700'}`);
       if (colspan && typeof td.setAttribute === 'function') td.setAttribute('colspan', '5');
     });
   }
