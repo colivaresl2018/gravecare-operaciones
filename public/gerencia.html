@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Gerencia | GraveCare Ops</title>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    body { font-family: 'Plus Jakarta Sans', sans-serif; background: #f8faf8; color: #191c1b; margin: 0; }
+  </style>
+</head>
+<body class="p-4 md:p-8">
+
+  <!-- Acceso denegado (solo administradores y el dueño; control de interfaz: las reglas del servidor no cambian) -->
+  <div id="acceso-denegado" class="hidden bg-white rounded-xl border border-slate-200 shadow-sm py-10 px-6 text-center">
+    <h1 class="text-xl font-bold text-[#002d1a]">Sin acceso</h1>
+    <p class="text-sm text-slate-600 mt-2">Esta pantalla es solo para administradores y el dueño.</p>
+  </div>
+
+  <div id="contenido-principal">
+    <!-- Encabezado -->
+    <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 mb-4">
+      <div>
+        <h1 class="text-2xl font-bold text-[#002d1a]">Gerencia</h1>
+        <p class="text-xs text-slate-500 mt-1">Tablero de solo lectura con los datos reales del negocio. Los montos de ventas y gastos van sin IVA (netos).</p>
+        <p id="cobertura" class="text-[11px] text-slate-400 mt-1"></p>
+      </div>
+      <button type="button" id="btn-actualizar" class="px-4 py-2 rounded-lg bg-[#002d1a] text-white text-xs font-bold hover:bg-[#003d24] transition">Actualizar</button>
+    </header>
+
+    <div id="aviso-lectura" class="hidden mb-3 p-3 rounded-xl border bg-amber-50 border-amber-300 text-amber-900 text-xs font-semibold"></div>
+
+    <!-- Filtros -->
+    <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4 flex flex-wrap items-end gap-3" aria-label="Filtros">
+      <div>
+        <label for="f-periodo" class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Período</label>
+        <select id="f-periodo" class="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#002d1a]">
+          <option value="hoy">Hoy</option>
+          <option value="7d">Últimos 7 días</option>
+          <option value="mes" selected>Mes actual</option>
+          <option value="anio">Año actual</option>
+          <option value="dia">Un día específico</option>
+          <option value="rango">Rango de fechas</option>
+        </select>
+      </div>
+      <div id="bloque-dia" class="hidden">
+        <label for="f-dia" class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Día</label>
+        <input type="date" id="f-dia" class="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#002d1a]">
+      </div>
+      <div id="bloque-rango" class="hidden flex flex-wrap items-end gap-3">
+        <div>
+          <label for="f-desde" class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Inicio</label>
+          <input type="date" id="f-desde" class="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#002d1a]">
+        </div>
+        <div>
+          <label for="f-hasta" class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Término</label>
+          <input type="date" id="f-hasta" class="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#002d1a]">
+        </div>
+      </div>
+      <div>
+        <label for="f-agrupar" class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Agrupar</label>
+        <select id="f-agrupar" class="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#002d1a]">
+          <option value="auto" selected>Automática</option>
+          <option value="diaria">Diaria</option>
+          <option value="semanal">Semanal (lunes a domingo)</option>
+          <option value="mensual">Mensual</option>
+          <option value="anual">Anual</option>
+        </select>
+      </div>
+      <p id="aviso-filtro" class="hidden w-full text-xs font-semibold text-rose-700"></p>
+      <p id="texto-rango" class="w-full text-[11px] text-slate-500"></p>
+    </section>
+
+    <div id="estado-carga" class="bg-white rounded-xl border border-slate-200 shadow-sm py-8 text-center text-slate-400 text-sm">Cargando datos de gerencia...</div>
+
+    <div id="aviso-error" class="hidden mb-3 p-3 rounded-xl border bg-rose-50 border-rose-300 text-rose-800 text-xs font-semibold flex items-center justify-between gap-3">
+      <span>No se pudieron leer los datos. Revisa tu conexión e inténtalo de nuevo.</span>
+      <button type="button" id="btn-reintentar" class="px-3 py-1 rounded-lg bg-[#002d1a] text-white text-xs font-bold hover:bg-[#003d24] transition whitespace-nowrap">Reintentar</button>
+    </div>
+
+    <div id="panel-gerencia" class="hidden">
+      <!-- Tarjetas -->
+      <section id="tarjetas" class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-4" aria-label="Resumen del período"></section>
+
+      <!-- Ventas y gastos por período -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
+        <h2 class="text-sm font-bold text-[#002d1a]">Ventas y gastos por período</h2>
+        <p id="aviso-grafico" class="hidden text-xs text-slate-500 mt-2"></p>
+        <div id="caja-grafico" class="relative h-64 mt-3"><canvas id="grafico-ventas" aria-label="Gráfico de ventas y gastos por período" role="img"></canvas></div>
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-[10px] uppercase text-slate-500">
+                <th class="px-3 py-2">Período</th>
+                <th class="px-3 py-2 text-right">Órdenes</th>
+                <th class="px-3 py-2 text-right">Ventas netas</th>
+                <th class="px-3 py-2 text-right">Gastos netos</th>
+                <th class="px-3 py-2 text-right">Resultado</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-serie"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
+        <!-- Gastos por tipo -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-[#002d1a]">Gastos por tipo</h2>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Tipo</th>
+                  <th class="px-3 py-2 text-right">Monto neto</th>
+                  <th class="px-3 py-2 text-right">% del total</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-gastos"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Órdenes de compra por estado -->
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-[#002d1a]">Órdenes de compra por estado</h2>
+          <p class="text-[11px] text-slate-400 mt-1">Por fecha de la orden de compra. Montos con IVA, como en la orden.</p>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Estado</th>
+                  <th class="px-3 py-2 text-right">Órdenes</th>
+                  <th class="px-3 py-2 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-oc"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { FIREBASE_CONFIG } from "./js/entorno.js"; // configuración por entorno (spec 040)
+    import { initializeApp, getApps } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-app.js";
+    import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-auth.js";
+    import { getFirestore, collection, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
+    import { exigirStaff } from "./js/acceso-staff.js"; // control de acceso por claim (B-13)
+    import { hoyIso } from "./js/fechas-semana.js?v=b5";
+    import { filasVentas, filasMovimientos, filasNotas, filasOC, puedeVerGerencia } from "./js/gerencia-datos.js?v=ger1";
+    import { resolverRango, rangoAnterior, agrupacionSugerida, periodosDelRango, serieVentasGastos, resumenPeriodo, gastosPorTipo, ocPorEstado, ocPorPagar } from "./js/gerencia-calculos.js?v=ger1";
+    import { armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC as filasTablaOC, textoCobertura, pintarTarjetas, pintarFilas } from "./js/gerencia-vistas.js?v=ger1";
+
+    const app = getApps().length === 0 ? initializeApp(FIREBASE_CONFIG) : getApps()[0];
+    const auth = getAuth(app);
+    const db = getFirestore(app);
+
+    const MAX_PERIODOS = 400; // más filas que esto no se leen ni se dibujan bien: se pide una agrupación mayor
+    const NOMBRES_COLECCION = { ordenes: "órdenes de servicio", gastos: "gastos e ingresos", oc: "órdenes de compra", notas: "notas de crédito" };
+
+    let datos = { ventas: [], movimientos: [], notas: [], oc: [] };
+    let cobertura = { leidas: 0, contadas: 0, sinFecha: 0, noContadas: 0 };
+    let fallos = { ordenes: false, gastos: false, oc: false, notas: false };
+    let hora = "";
+    let grafico = null;
+    let cargando = false;
+
+    const $ = (id) => document.getElementById(id);
+
+    async function leerColeccion(coleccion) {
+      const snap = await getDocs(collection(db, coleccion));
+      const lista = [];
+      snap.forEach((d) => lista.push({ id: d.id, data: d.data() }));
+      return lista;
+    }
+
+    async function leerPerfil(user) {
+      try {
+        const snap = await getDoc(doc(db, "staff", user.uid));
+        return snap.exists() ? snap.data() : null;
+      } catch (e) {
+        return null; // sin perfil legible no se muestra la pantalla (las reglas mandan igual)
+      }
+    }
+
+    // Una colección que falla no tumba el resto: se anota y la pantalla avisa qué cifras faltan.
+    async function leerSegura(clave, coleccion) {
+      try {
+        return await leerColeccion(coleccion);
+      } catch (e) {
+        console.warn("Gerencia: no se pudo leer " + coleccion, e);
+        fallos[clave] = true;
+        return [];
+      }
+    }
+
+    function mostrarAvisoLectura() {
+      const caidas = Object.keys(fallos).filter((k) => fallos[k]).map((k) => NOMBRES_COLECCION[k]);
+      const aviso = $("aviso-lectura");
+      aviso.textContent = caidas.length ? "No se pudo leer: " + caidas.join(", ") + ". Esas cifras no están incluidas. Pulsa «Actualizar» para reintentar." : "";
+      aviso.classList.toggle("hidden", caidas.length === 0);
+    }
+
+    async function cargarDatos(user) {
+      if (cargando) return;
+      cargando = true;
+      $("btn-actualizar").disabled = true;
+      $("aviso-error").classList.add("hidden");
+      $("estado-carga").classList.remove("hidden");
+      $("panel-gerencia").classList.add("hidden");
+      fallos = { ordenes: false, gastos: false, oc: false, notas: false };
+      try {
+        const perfil = await leerPerfil(user);
+        if (!puedeVerGerencia(perfil)) {
+          $("contenido-principal").classList.add("hidden");
+          $("acceso-denegado").classList.remove("hidden");
+          return;
+        }
+        const docsOrdenes = await leerSegura("ordenes", "ordenes");
+        const docsGastos = await leerSegura("gastos", "gastos_ingresos");
+        const docsNotas = await leerSegura("notas", "notasCredito");
+        const docsOC = await leerSegura("oc", "ordenesCompra");
+        if (fallos.ordenes && fallos.gastos) throw new Error("sin lectura de ordenes ni de gastos");
+        const ventas = filasVentas(docsOrdenes);
+        cobertura = ventas.cobertura;
+        datos = { ventas: ventas.filas, movimientos: filasMovimientos(docsGastos).filas, notas: filasNotas(docsNotas).filas, oc: filasOC(docsOC).filas };
+        hora = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" });
+        $("cobertura").textContent = textoCobertura(cobertura, hora);
+        mostrarAvisoLectura();
+        $("estado-carga").classList.add("hidden");
+        $("panel-gerencia").classList.remove("hidden");
+        pintarGerencia();
+      } catch (e) {
+        console.error("Gerencia: error de carga", e);
+        $("estado-carga").classList.add("hidden");
+        $("aviso-error").classList.remove("hidden");
+      } finally {
+        cargando = false;
+        $("btn-actualizar").disabled = false;
+        $("estado-carga").classList.add("hidden");
+      }
+    }
+
+    function filtroActual() {
+      const modo = $("f-periodo").value;
+      if (modo === "dia") return { modo: "dia", dia: $("f-dia").value };
+      if (modo === "rango") return { modo: "rango", desde: $("f-desde").value, hasta: $("f-hasta").value };
+      return { modo: "atajo", atajo: modo };
+    }
+
+    function ajustarControlesDeFecha() {
+      const modo = $("f-periodo").value;
+      $("bloque-dia").classList.toggle("hidden", modo !== "dia");
+      $("bloque-rango").classList.toggle("hidden", modo !== "rango");
+      if (modo === "dia" && !$("f-dia").value) $("f-dia").value = hoyIso();
+      if (modo === "rango" && !$("f-desde").value) {
+        $("f-desde").value = hoyIso().slice(0, 8) + "01";
+        $("f-hasta").value = hoyIso();
+      }
+    }
+
+    // Si una colección no se pudo leer, su tabla lo dice (decir «sin gastos» sería falso).
+    function filasNoDisponible() {
+      return [{ celdas: [{ texto: "No disponible: no se pudieron leer estos datos. Pulsa «Actualizar»." }], vacia: true }];
+    }
+
+    function pintarGrafico(serie) {
+      const caja = $("caja-grafico");
+      const aviso = $("aviso-grafico");
+      if (typeof Chart === "undefined") {
+        caja.classList.add("hidden");
+        aviso.textContent = "El gráfico no está disponible ahora; la tabla de abajo muestra los mismos datos.";
+        aviso.classList.remove("hidden");
+        return;
+      }
+      aviso.classList.add("hidden");
+      caja.classList.remove("hidden");
+      const g = datosGrafico(serie);
+      if (grafico) grafico.destroy();
+      grafico = new Chart($("grafico-ventas"), {
+        type: "bar",
+        data: {
+          labels: g.etiquetas,
+          datasets: [
+            { label: "Ventas netas", data: g.ventas, backgroundColor: "#002d1a" },
+            { label: "Gastos netos", data: g.gastos, backgroundColor: "#d97706" },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, ticks: { callback: (v) => "$" + Number(v).toLocaleString("es-CL") } } },
+          plugins: { tooltip: { callbacks: { label: (c) => c.dataset.label + ": $" + Number(c.parsed.y).toLocaleString("es-CL") } } },
+        },
+      });
+    }
+
+    function pintarGerencia() {
+      const rango = resolverRango(filtroActual(), hoyIso());
+      const avisoFiltro = $("aviso-filtro");
+      if (!rango.ok) {
+        avisoFiltro.textContent = rango.error;
+        avisoFiltro.classList.remove("hidden");
+        $("panel-gerencia").classList.add("hidden");
+        return;
+      }
+      avisoFiltro.classList.add("hidden");
+      $("panel-gerencia").classList.remove("hidden");
+      $("texto-rango").textContent = "Mostrando del " + rango.desde.split("-").reverse().join("/") + " al " + rango.hasta.split("-").reverse().join("/") + ".";
+
+      const eleccion = $("f-agrupar").value;
+      const agrupacion = eleccion === "auto" ? agrupacionSugerida(rango.desde, rango.hasta) : eleccion;
+      const actual = resumenPeriodo(datos, rango);
+      const anterior = resumenPeriodo(datos, rangoAnterior(rango));
+      const tarjetas = armarTarjetas(actual, anterior, ocPorPagar(datos));
+      if (fallos.oc) Object.assign(tarjetas[5], { valor: "—", detalle: "No se pudieron leer las órdenes de compra" });
+      pintarTarjetas(document, $("tarjetas"), tarjetas);
+
+      if (periodosDelRango(rango.desde, rango.hasta, agrupacion).length > MAX_PERIODOS) {
+        avisoFiltro.textContent = "Hay demasiados períodos para mostrar con esa agrupación: elige una agrupación mayor.";
+        avisoFiltro.classList.remove("hidden");
+        pintarFilas(document, $("tabla-serie"), []);
+        if (grafico) { grafico.destroy(); grafico = null; }
+        $("caja-grafico").classList.add("hidden");
+      } else {
+        const serie = serieVentasGastos(datos, rango, agrupacion);
+        pintarGrafico(serie);
+        pintarFilas(document, $("tabla-serie"), filasSerie(serie));
+      }
+      pintarFilas(document, $("tabla-gastos"), fallos.gastos ? filasNoDisponible() : filasGastos(gastosPorTipo(datos, rango)));
+      pintarFilas(document, $("tabla-oc"), fallos.oc ? filasNoDisponible() : filasTablaOC(ocPorEstado(datos, rango)));
+    }
+
+    let usuarioActual = null;
+
+    for (const id of ["f-periodo"]) $(id).addEventListener("change", () => { ajustarControlesDeFecha(); pintarGerencia(); });
+    for (const id of ["f-dia", "f-desde", "f-hasta", "f-agrupar"]) $(id).addEventListener("change", () => pintarGerencia());
+    $("btn-actualizar").addEventListener("click", () => { if (usuarioActual) cargarDatos(usuarioActual); });
+    $("btn-reintentar").addEventListener("click", () => { if (usuarioActual) cargarDatos(usuarioActual); });
+
+    onAuthStateChanged(auth, async (user) => {
+      if (!(await exigirStaff(auth, user))) return;
+      usuarioActual = user;
+      ajustarControlesDeFecha();
+      cargarDatos(user);
+    });
+  </script>
+</body>
+</html>

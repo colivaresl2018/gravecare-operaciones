@@ -252,6 +252,11 @@
           <i class="fa-solid fa-wallet"></i> Gastos e Ingresos
         </button>
       </li>
+      <li class="admin-only solo-administrador" style="display: none;">
+        <button class="nav-btn" id="btn-gerencia" onclick="cargarModulo('gerencia')">
+          <i class="fa-solid fa-chart-line"></i> Gerencia
+        </button>
+      </li>
       <li class="admin-only" style="display: none;">
         <button class="nav-btn" id="btn-informe-revision" onclick="cargarModulo('informe-revision')">
           <i class="fa-solid fa-clipboard-question"></i> Revisión Informes
@@ -327,6 +332,7 @@
       "ordenes": { title: "Órdenes de Servicio", icon: "fa-solid fa-file-invoice" },
       "mapa": { title: "Mapa de Operaciones", icon: "fa-solid fa-map-location-dot" },
       "gastos-ingresos": { title: "Gastos e Ingresos", icon: "fa-solid fa-wallet" },
+      "gerencia": { title: "Gerencia", icon: "fa-solid fa-chart-line" },
       "informe-revision": { title: "Revisión de Informes", icon: "fa-solid fa-clipboard-question" },
       "clientes": { title: "Gestión de Clientes", icon: "fa-solid fa-address-book" },
       "admin-usuarios": { title: "Gestión de Usuarios", icon: "fa-solid fa-users-gear" }
@@ -408,6 +414,8 @@
         cargarModulo("mis-trabajos");
       } else {
         adminBtns.forEach(el => el.style.display = "block");
+        // Gerencia (spec): solo administradores y el dueño; el resto del menú admin-only no cambia.
+        if (!["administrador", "admin"].includes(rolActual)) document.querySelectorAll(".solo-administrador").forEach(el => el.style.display = "none");
         const rawHash = window.location.hash.replace("#", "").trim();
         const hashValido = (rawHash && titulosModulos[rawHash]) ? rawHash : "mis-trabajos";
         cargarModulo(hashValido);

@@ -15,6 +15,7 @@ export const PERMISOS_PAGINAS = {
   "informe-captura.html": ["operador", "supervisor", "administrador", "admin"],
   "informe-revision.html": ["supervisor", "administrador", "admin"],
   "gastos-ingresos.html": ["administrador", "admin"],
+  "gerencia.html": ["administrador", "admin"],
   "admin-usuarios.html": ["administrador", "admin"]
 };
 
