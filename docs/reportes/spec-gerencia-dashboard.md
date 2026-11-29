@@ -1,9 +1,10 @@
 # Spec — Pantalla «Gerencia» (tablero de solo lectura con datos reales)
 
-- **Estado:** BORRADOR para aprobación del dueño. **No se escribe código hasta que la apruebe.**
+- **Estado:** **APROBADA por el dueño el 2026-11-29** con las recomendaciones de §11 (D1 a D9: A en todas; D6 netas; D7 nivel = campo `nivel` y si no el nombre del plan; D9 cuatro etapas en orden). Implementación por etapas, un PR y un tag por etapa.
+- **Aclaración de D1 al implementar:** además de `administrador`/`admin` entra quien tenga `staff.dueno === true` (el dueño siempre ve su propio tablero).
 - **Pedido por:** Christian Olivares (dueño), vía la sesión de la web.
 - **Autor / fecha:** Claude Code (ejecutor), 2026-11-29 · rama `docs/spec-gerencia` (solo documentación).
-- **Aprobada por:** _pendiente_ · **Decisiones del dueño:** ver §11 (marcar una opción por cada D).
+- **Aprobada por:** Christian Olivares (2026-11-29, en la conversación) · **Decisiones:** §11, opción recomendada en cada D.
 
 ## 1. Contexto
 Hoy los números del negocio están repartidos: ventas en «Gastos e Ingresos» (mes a mes), clientes en «Clientes», órdenes de compra en su pantalla, planes en «Órdenes de Servicio». El dueño quiere **una sola pantalla de lectura** para decidir: cuánto se vende y se gasta por día/semana/mes/año, qué planes y tipos de servicio se venden, dónde están los clientes nuevos, en qué se gasta, cuánto hay en órdenes de compra, un estado de resultados, un balance y una proyección simple.
