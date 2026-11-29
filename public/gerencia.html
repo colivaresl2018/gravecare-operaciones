@@ -82,7 +82,7 @@
 
     <div id="panel-gerencia" class="hidden">
       <!-- Tarjetas -->
-      <section id="tarjetas" class="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 mb-4" aria-label="Resumen del período"></section>
+      <section id="tarjetas" class="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-3 mb-4" aria-label="Resumen del período"></section>
 
       <!-- Ventas y gastos por período -->
       <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
@@ -195,6 +195,33 @@
         </section>
       </div>
 
+      <!-- Clientes nuevos por comuna (solo órdenes pagadas; el RUT se usa en memoria para no contar dos veces y nunca se muestra) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
+        <h2 class="text-sm font-bold text-[#002d1a]">Clientes nuevos por comuna</h2>
+        <p class="text-[11px] text-slate-500 mt-1">Un cliente es nuevo cuando su primera orden pagada cae en el período (se mira todo el historial). Se identifica por RUT, que no se muestra.</p>
+        <p class="text-[11px] text-slate-500 mt-1">Cada burbuja es una comuna: más grande y más intensa, más clientes nuevos. Los puntos grises son comunas de referencia.</p>
+        <p id="cobertura-clientes" class="text-[11px] text-slate-500 mt-1"></p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-3">
+          <div>
+            <p id="aviso-mapa" class="hidden text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-lg p-3"></p>
+            <svg id="mapa-clientes" class="w-full h-auto rounded-lg border border-slate-200" viewBox="0 0 600 480" role="img" aria-label="Mapa de burbujas de clientes nuevos por comuna"></svg>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Comuna</th>
+                  <th class="px-3 py-2 text-right">Clientes nuevos</th>
+                  <th class="px-3 py-2 text-right">%</th>
+                  <th class="px-3 py-2 text-right">En el mapa</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-clientes"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
       <!-- Estado de resultados gerencial (no contable) -->
       <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
         <h2 class="text-sm font-bold text-[#002d1a]">Estado de resultados gerencial</h2>
@@ -236,6 +263,8 @@
     import { hoyIso } from "./js/fechas-semana.js?v=b5";
     import { filasVentas, filasMovimientos, filasNotas, filasOC, puedeVerGerencia } from "./js/gerencia-datos.js?v=ger2";
     import { resolverRango, rangoAnterior, agrupacionSugerida, periodosDelRango, serieVentasGastos, resumenPeriodo, gastosPorTipo, ocPorEstado, ocPorPagar, ventasPorPlan, ventasPorNivel, ventasPorTipoServicio, estadoResultados } from "./js/gerencia-calculos.js?v=ger2";
+    import { filasClientes, clientesNuevos } from "./js/gerencia-clientes.js?v=ger3";
+    import { tarjetaClientesNuevos, filasClientesPorComuna, textoCoberturaClientes, puntosMapa, pintarMapa } from "./js/gerencia-mapa.js?v=ger3";
     import { armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC as filasTablaOC, filasParticipacion, filasEstadoResultados, filasIva, textoCobertura, pintarTarjetas, pintarFilas } from "./js/gerencia-vistas.js?v=ger2";
 
     const app = getApps().length === 0 ? initializeApp(FIREBASE_CONFIG) : getApps()[0];
@@ -245,7 +274,8 @@
     const MAX_PERIODOS = 400; // más filas que esto no se leen ni se dibujan bien: se pide una agrupación mayor
     const NOMBRES_COLECCION = { ordenes: "órdenes de servicio", gastos: "gastos e ingresos", oc: "órdenes de compra", notas: "notas de crédito" };
 
-    let datos = { ventas: [], movimientos: [], notas: [], oc: [] };
+    let datos = { ventas: [], movimientos: [], notas: [], oc: [], clientes: [] };
+    let coberturaClientes = { sinRut: 0, sinFecha: 0 };
     let cobertura = { leidas: 0, contadas: 0, sinFecha: 0, noContadas: 0 };
     let fallos = { ordenes: false, gastos: false, oc: false, notas: false };
     let hora = "";
@@ -310,7 +340,9 @@
         if (fallos.ordenes && fallos.gastos) throw new Error("sin lectura de ordenes ni de gastos");
         const ventas = filasVentas(docsOrdenes);
         cobertura = ventas.cobertura;
-        datos = { ventas: ventas.filas, movimientos: filasMovimientos(docsGastos).filas, notas: filasNotas(docsNotas).filas, oc: filasOC(docsOC).filas };
+        const clientes = filasClientes(docsOrdenes);
+        coberturaClientes = clientes.cobertura;
+        datos = { ventas: ventas.filas, movimientos: filasMovimientos(docsGastos).filas, notas: filasNotas(docsNotas).filas, oc: filasOC(docsOC).filas, clientes: clientes.filas };
         hora = new Date().toLocaleTimeString("es-CL", { hour: "2-digit", minute: "2-digit", timeZone: "America/Santiago" });
         $("cobertura").textContent = textoCobertura(cobertura, hora);
         mostrarAvisoLectura();
@@ -382,6 +414,26 @@
       });
     }
 
+    const LIENZO_MAPA = { ancho: 600, alto: 480 };
+
+    function pintarClientes(nuevos) {
+      const aviso = $("aviso-mapa");
+      if (fallos.ordenes) {
+        pintarFilas(document, $("tabla-clientes"), filasNoDisponible());
+        $("cobertura-clientes").textContent = "No disponible: no se pudieron leer las órdenes.";
+        pintarMapa(document, $("mapa-clientes"), { puntos: [], referencia: [] }, LIENZO_MAPA);
+        aviso.textContent = "El mapa no está disponible: no se pudieron leer las órdenes.";
+        aviso.classList.remove("hidden");
+        return;
+      }
+      pintarFilas(document, $("tabla-clientes"), filasClientesPorComuna(nuevos));
+      $("cobertura-clientes").textContent = textoCoberturaClientes(nuevos, coberturaClientes);
+      const mapa = puntosMapa(nuevos, LIENZO_MAPA.ancho, LIENZO_MAPA.alto);
+      pintarMapa(document, $("mapa-clientes"), mapa, LIENZO_MAPA);
+      aviso.textContent = nuevos.nuevos ? "Ninguna comuna con clientes nuevos tiene ubicación para dibujar: mira la tabla." : "Sin clientes nuevos en el período.";
+      aviso.classList.toggle("hidden", mapa.puntos.length > 0);
+    }
+
     function pintarGerencia() {
       const rango = resolverRango(filtroActual(), hoyIso());
       const avisoFiltro = $("aviso-filtro");
@@ -401,6 +453,9 @@
       const anterior = resumenPeriodo(datos, rangoAnterior(rango));
       const tarjetas = armarTarjetas(actual, anterior, ocPorPagar(datos));
       if (fallos.oc) Object.assign(tarjetas[5], { valor: "—", detalle: "No se pudieron leer las órdenes de compra" });
+      const nuevosActual = clientesNuevos(datos.clientes, rango);
+      const nuevosAnterior = clientesNuevos(datos.clientes, rangoAnterior(rango));
+      tarjetas.push(fallos.ordenes ? { titulo: "Clientes nuevos", valor: "—", detalle: "No se pudieron leer las órdenes", tono: "" } : tarjetaClientesNuevos(nuevosActual.nuevos, nuevosAnterior.nuevos));
       pintarTarjetas(document, $("tarjetas"), tarjetas);
 
       if (periodosDelRango(rango.desde, rango.hasta, agrupacion).length > MAX_PERIODOS) {
@@ -417,6 +472,7 @@
       pintarFilas(document, $("tabla-planes"), fallos.ordenes ? filasNoDisponible() : filasParticipacion(ventasPorPlan(datos, rango), "Sin planes vendidos en el período"));
       pintarFilas(document, $("tabla-niveles"), fallos.ordenes ? filasNoDisponible() : filasParticipacion(ventasPorNivel(datos, rango), "Sin planes vendidos en el período"));
       pintarFilas(document, $("tabla-tipo"), fallos.ordenes ? filasNoDisponible() : filasParticipacion(ventasPorTipoServicio(datos, rango), "Sin servicios vendidos en el período"));
+      pintarClientes(nuevosActual);
       const resultados = estadoResultados(datos, rango);
       pintarFilas(document, $("tabla-resultados"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasEstadoResultados(resultados));
       pintarFilas(document, $("tabla-iva"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasIva(resultados));
