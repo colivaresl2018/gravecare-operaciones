@@ -46,7 +46,7 @@ test('CA1/CA2: solo cuentan las órdenes pagadas Confirmadas y no de prueba; net
     orden('cero', { montoTotal: 0 }),
   ]);
   assert.deepEqual(filas.map((f) => f.id), ['A', 'B']);
-  assert.deepEqual(filas[0], { id: 'A', fecha: '2026-11-10', bruto: 119000, neto: 100000, iva: 19000 });
+  assert.deepEqual(filas[0], { id: 'A', fecha: '2026-11-10', bruto: 119000, neto: 100000, iva: 19000, plan: 'Sin dato', nivel: 'Sin dato', tipoServicio: 'Plan anual' });
   assert.equal(filas[1].neto, Math.round(100000 / 1.19));
   assert.equal(filas[1].iva, 100000 - filas[1].neto);
   assert.deepEqual(cobertura, { leidas: 6, contadas: 2, sinFecha: 0, noContadas: 4 });
@@ -84,7 +84,7 @@ test('filasNotas: la nota de crédito resta (importes negativos); neto explícit
     { id: 'n2', data: { fecha: '2026-11-09', total: 11900 } },
     { id: 'n3', data: { montoBruto: 5000 } },
   ]);
-  assert.deepEqual(filas.map((f) => [f.id, f.fecha, f.neto]), [['n1', '2026-11-08', -100000], ['n2', '2026-11-09', -10000]]);
+  assert.deepEqual(filas.map((f) => [f.id, f.fecha, f.neto, f.iva]), [['n1', '2026-11-08', -100000, -19000], ['n2', '2026-11-09', -10000, -1900]]);
   assert.equal(sinFecha, 1);
 });
 
@@ -104,6 +104,28 @@ test('filasOC: número, fecha, total, estado y fecha de pago; estado ausente →
 test('D1: ven Gerencia los administradores (administrador / admin, sin importar mayúsculas), el dueño y nadie más; sin perfil no', () => {
   for (const ok of [{ rol: 'administrador' }, { rol: 'admin' }, { rol: 'Administrador' }, { rol: 'operador', dueno: true }, { dueno: true }]) assert.equal(puedeVerGerencia(ok), true, JSON.stringify(ok));
   for (const no of [{ rol: 'supervisor' }, { rol: 'operador' }, { rol: 'administrador', activo: false }, { rol: 'operador', dueno: 'true' }, {}, null, undefined]) assert.equal(puedeVerGerencia(no), false, JSON.stringify(no));
+});
+
+test('R6: plan = servicio.planNombre, si no planNombre, si no plan/tipoPlan (texto); nivel = campo nivel y, si falta, el nombre del plan (D7)', () => {
+  const v = (data) => filasVentas([orden('X', data)]).filas[0];
+  assert.deepEqual([v({ servicio: { planNombre: ' Plan 4 ' } }).plan, v({ servicio: { planNombre: 'Plan 4' } }).nivel], ['Plan 4', 'Plan 4']);
+  assert.equal(v({ planNombre: 'Plan 12' }).plan, 'Plan 12');
+  assert.equal(v({ plan: 'Plan 6' }).plan, 'Plan 6');
+  assert.equal(v({ tipoPlan: 'Plan 6' }).plan, 'Plan 6');
+  assert.equal(v({ plan: { raro: true } }).plan, 'Sin dato');
+  const conNivel = v({ planNombre: 'Plan 12', nivel: ' Premium ' });
+  assert.deepEqual([conNivel.plan, conNivel.nivel], ['Plan 12', 'Premium']);
+  assert.equal(v({ nivel: 'Básico' }).nivel, 'Básico');
+  assert.deepEqual([v({}).plan, v({}).nivel], ['Sin dato', 'Sin dato']);
+});
+
+test('R6: tipo de servicio — Spot si tipoServicio es SPOT o el plan dice Spot (mismo criterio que Planificación); el resto, Plan anual', () => {
+  const t = (data) => filasVentas([orden('X', data)]).filas[0].tipoServicio;
+  assert.equal(t({ tipoServicio: 'SPOT' }), 'Spot');
+  assert.equal(t({ tipoServicio: 'spot' }), 'Spot');
+  assert.equal(t({ planNombre: 'Servicio Spot' }), 'Spot');
+  assert.equal(t({ planNombre: 'Plan 4' }), 'Plan anual');
+  assert.equal(t({}), 'Plan anual');
 });
 
 test('el módulo no escribe ni toca el DOM ni importa Firebase', () => {

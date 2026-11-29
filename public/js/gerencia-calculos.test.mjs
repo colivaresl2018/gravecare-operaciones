@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   resolverRango, rangoAnterior, agrupacionSugerida, claveDePeriodo, periodosDelRango, serieVentasGastos, resumenPeriodo, variacion, gastosPorTipo,
-  ocPorEstado, ocPorPagar, ESTADOS_OC,
+  ocPorEstado, ocPorPagar, ESTADOS_OC, ventasPorPlan, ventasPorNivel, ventasPorTipoServicio, estadoResultados,
 } from './gerencia-calculos.js';
 
 const venta = (fecha, neto, id = fecha) => ({ id, fecha, bruto: Math.round(neto * 1.19), neto, iva: Math.round(neto * 0.19) });
@@ -165,6 +165,62 @@ test('CA7: «por pagar» son todas las Emitidas (sin importar el período) y no 
   const datos = { ventas: [], movimientos: [], notas: [], oc: [oc('OC-1', '2026-01-01', 1000, 'Emitida'), oc('OC-2', '2026-11-02', 2000, 'Emitida'), oc('OC-3', '2026-11-03', 500, 'Pagada'), oc('OC-4', '2026-11-04', 300, 'Anulada')] };
   assert.deepEqual(ocPorPagar(datos), { cantidad: 2, monto: 3000 });
   assert.deepEqual(ocPorPagar({ ventas: [], movimientos: [], notas: [], oc: [] }), { cantidad: 0, monto: 0 });
+});
+
+const ventaPlan = (fecha, neto, plan, nivel = plan, tipoServicio = 'Plan anual') => ({ ...venta(fecha, neto, `${fecha}${plan}${neto}`), plan, nivel, tipoServicio });
+const R = { desde: '2026-11-01', hasta: '2026-11-30' };
+
+test('R6: ventas por plan — cantidad y monto neto por plan, de mayor a menor, con % del monto; solo órdenes del período', () => {
+  const datos = { movimientos: [mov('Ingreso', '2026-11-03', 99999, 'Servicios Spot')], notas: [], oc: [], ventas: [
+    ventaPlan('2026-11-02', 100000, 'Plan 12'), ventaPlan('2026-11-03', 100000, 'Plan 12'), ventaPlan('2026-11-04', 50000, 'Plan 4'), ventaPlan('2026-11-05', 50000, 'Sin dato'),
+    ventaPlan('2026-10-31', 777, 'Plan 12'),
+  ] };
+  const r = ventasPorPlan(datos, R);
+  assert.deepEqual(r.map((x) => [x.etiqueta, x.cantidad, x.monto, x.porcentaje]), [['Plan 12', 2, 200000, 66.7], ['Plan 4', 1, 50000, 16.7], ['Sin dato', 1, 50000, 16.7]]);
+  assert.equal(r.reduce((a, x) => a + x.monto, 0), resumenPeriodo(datos, R).ventasOrdenes, 'los ingresos manuales no son planes vendidos');
+  assert.deepEqual(ventasPorPlan({ ventas: [], movimientos: [], notas: [], oc: [] }, R), []);
+});
+
+test('R6: ventas por nivel agrupa por el nivel (que ya viene con el respaldo del plan); tipo de servicio da Plan anual y Spot con su participación', () => {
+  const datos = { movimientos: [], notas: [], oc: [], ventas: [
+    ventaPlan('2026-11-02', 100000, 'Plan 12', 'Premium'), ventaPlan('2026-11-03', 100000, 'Plan 4', 'Premium'), ventaPlan('2026-11-04', 50000, 'Plan 4', 'Plan 4'),
+    ventaPlan('2026-11-05', 50000, 'Spot', 'Spot', 'Spot'),
+  ] };
+  assert.deepEqual(ventasPorNivel(datos, R).map((x) => [x.etiqueta, x.cantidad, x.monto]), [['Premium', 2, 200000], ['Plan 4', 1, 50000], ['Spot', 1, 50000]]);
+  const t = ventasPorTipoServicio(datos, R);
+  assert.deepEqual(t.map((x) => [x.etiqueta, x.cantidad, x.monto, x.porcentaje]), [['Plan anual', 3, 250000, 83.3], ['Spot', 1, 50000, 16.7]]);
+});
+
+test('CA8: estado de resultados — ingresos netos (órdenes + manuales − notas) menos gastos por categoría = resultado; margen; el IVA queda aparte', () => {
+  const datos = {
+    ventas: [venta('2026-11-02', 100000), venta('2025-11-02', 5)],
+    movimientos: [
+      { ...mov('Ingreso', '2026-11-03', 20000, 'Venta de Planes'), dte: 'Factura Afecta', impuesto: 3800 },
+      { ...mov('Ingreso', '2026-11-03', 5000, 'Servicios Spot'), dte: 'Factura Exenta', impuesto: 0 },
+      { ...mov('Gasto', '2026-11-04', 40000, 'Flores y Plantas'), dte: 'Factura Afecta', impuesto: 7600 },
+      { ...mov('Gasto', '2026-11-05', 10000, 'Honorarios Terreno'), dte: 'Boleta Honorarios', impuesto: 1500 },
+      { ...mov('Gasto', '2026-12-05', 999, 'Herramientas'), dte: 'Factura Afecta', impuesto: 190 },
+    ],
+    notas: [{ id: 'n', fecha: '2026-11-09', neto: -10000, iva: -1900 }],
+    oc: [],
+  };
+  const er = estadoResultados(datos, R);
+  assert.deepEqual(er.ingresos, { ventasOrdenes: 100000, ingresosManuales: 25000, notasCredito: -10000, total: 115000 });
+  assert.deepEqual(er.gastos.map((g) => [g.categoria, g.monto]), [['Flores y Plantas', 40000], ['Honorarios Terreno', 10000]]);
+  assert.equal(er.gastosTotal, 50000);
+  assert.equal(er.resultado, 65000);
+  assert.equal(er.resultado, resumenPeriodo(datos, R).resultado, 'misma cifra que la tarjeta');
+  assert.equal(er.margen, 56.5);
+  // IVA: solo documentos afectos (Factura Afecta, Boleta Venta, Nota de Crédito); la orden aporta su IVA; la nota lo resta; la boleta de honorarios no da crédito
+  assert.deepEqual(er.iva, { debito: 19000 + 3800 - 1900, credito: 7600, saldo: 19000 + 3800 - 1900 - 7600 });
+});
+
+test('estado de resultados: sin ingresos el margen es null (no ∞); con pérdida el resultado es negativo; vacío no falla', () => {
+  const er = estadoResultados({ ventas: [], notas: [], oc: [], movimientos: [mov('Gasto', '2026-11-04', 300)] }, R);
+  assert.equal(er.margen, null);
+  assert.equal(er.resultado, -300);
+  const vacio = estadoResultados({ ventas: [], notas: [], oc: [], movimientos: [] }, R);
+  assert.deepEqual([vacio.resultado, vacio.gastosTotal, vacio.iva.saldo, vacio.gastos], [0, 0, 0, []]);
 });
 
 test('el módulo no escribe ni toca el DOM ni importa Firebase', () => {

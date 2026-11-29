@@ -10,6 +10,7 @@
  *   notas       filas de filasNotas()           {fecha, neto<0}   → restan de las ventas
  *   oc          filas de filasOC()              {numero, fecha, total, estado}
  */
+import { esDocumentoAfecto } from './liquidacion-tributaria.js'; // documentos que dan débito o crédito de IVA (misma regla de Gastos e Ingresos)
 import { esFechaIso, hoyIso, sumarDias, lunesDeLaSemana, mesDeIso, sumarMeses, nombreMes, fechaDisplay } from './fechas-semana.js?v=b5';
 
 export const ESTADOS_OC = ['Emitida', 'Pagada', 'Anulada'];
@@ -191,4 +192,60 @@ export function ocPorEstado(datos, rango) {
 export function ocPorPagar(datos) {
   const emitidas = (datos.oc || []).filter((o) => o.estado === 'Emitida');
   return { cantidad: emitidas.length, monto: suma(emitidas, 'total') };
+}
+
+function participacion(filas, campo) {
+  const grupos = new Map();
+  for (const f of filas) {
+    const g = grupos.get(f[campo]) || { cantidad: 0, monto: 0 };
+    g.cantidad += 1;
+    g.monto += f.neto;
+    grupos.set(f[campo], g);
+  }
+  const total = [...grupos.values()].reduce((a, g) => a + g.monto, 0);
+  return [...grupos.entries()]
+    .map(([etiqueta, g]) => ({ etiqueta, cantidad: g.cantidad, monto: g.monto, porcentaje: total ? un((g.monto / total) * 100) : 0 }))
+    .sort((a, b) => b.monto - a.monto || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+}
+
+const ventasDeOrdenes = (datos, rango) => (datos.ventas || []).filter((v) => dentro(v.fecha, rango));
+
+/** Planes vendidos en el período: cantidad de órdenes y monto neto por plan, de mayor a menor. Solo órdenes (no ingresos manuales). */
+export function ventasPorPlan(datos, rango) {
+  return participacion(ventasDeOrdenes(datos, rango), 'plan');
+}
+
+/** Ventas por nivel (D7: el campo `nivel` de la orden; si falta, el nombre del plan). */
+export function ventasPorNivel(datos, rango) {
+  return participacion(ventasDeOrdenes(datos, rango), 'nivel');
+}
+
+/** Ventas por tipo de servicio (Plan anual / Spot) con su participación en el monto. */
+export function ventasPorTipoServicio(datos, rango) {
+  return participacion(ventasDeOrdenes(datos, rango), 'tipoServicio');
+}
+
+/**
+ * Estado de resultados GERENCIAL (no contable): ingresos netos − gastos netos por categoría = resultado, sobre las fechas de
+ * pago y de los documentos (no devengado). El IVA se muestra aparte, fuera del resultado: débito (órdenes, ingresos con documento
+ * afecto y notas de crédito, que restan) y crédito (gastos con documento afecto).
+ */
+export function estadoResultados(datos, rango) {
+  const { ventasOrdenes, manuales, notas, gastos } = ventasYGastos(datos, rango);
+  const vOrd = suma(ventasOrdenes, 'neto');
+  const ingresosManuales = suma(manuales, 'neto');
+  const notasCredito = suma(notas, 'neto');
+  const total = vOrd + ingresosManuales + notasCredito;
+  const gastosTotal = suma(gastos, 'neto');
+  const resultado = total - gastosTotal;
+  const debito = suma(ventasOrdenes, 'iva') + suma(manuales.filter((m) => esDocumentoAfecto(m.dte)), 'impuesto') + suma(notas, 'iva');
+  const credito = suma(gastos.filter((g) => esDocumentoAfecto(g.dte)), 'impuesto');
+  return {
+    ingresos: { ventasOrdenes: vOrd, ingresosManuales, notasCredito, total },
+    gastos: gastosPorTipo(datos, rango).map((g) => ({ categoria: g.categoria, monto: g.monto })),
+    gastosTotal,
+    resultado,
+    margen: total > 0 ? un((resultado / total) * 100) : null,
+    iva: { debito, credito, saldo: debito - credito },
+  };
 }

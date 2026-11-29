@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { formatoPeso, formatoPorcentaje, textoVariacion, armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC, textoCobertura, pintarTarjetas, pintarFilas } from './gerencia-vistas.js';
+import { formatoPeso, formatoPorcentaje, textoVariacion, armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC, textoCobertura, pintarTarjetas, pintarFilas, filasParticipacion, filasEstadoResultados, filasIva } from './gerencia-vistas.js';
 
 const doc = () => {
   const crea = (tag) => ({ tag, children: [], className: '', _t: '', set textContent(v) { this._t = String(v); if (v === '') this.children = []; }, get textContent() { return this._t; }, appendChild(h) { this.children.push(h); return h; } });
@@ -83,6 +83,41 @@ test('R16: textoCobertura dice cuántas órdenes se leyeron y cuántas quedaron 
   assert.doesNotMatch(textoCobertura({ leidas: 5, contadas: 5, sinFecha: 0, noContadas: 0 }, '09:00'), /sin fecha/);
 });
 
+test('R6: filasParticipacion — etiqueta, cantidad, monto y %; vacío → fila que lo dice', () => {
+  const f = filasParticipacion([{ etiqueta: 'Plan 12', cantidad: 2, monto: 200000, porcentaje: 66.7 }], 'Sin ventas en el período');
+  assert.deepEqual(f[0].celdas.map((c) => [c.texto, c.num === true]), [['Plan 12', false], ['2', true], ['$200.000', true], ['66,7 %', true]]);
+  assert.deepEqual(filasParticipacion([], 'Sin ventas en el período').map((x) => x.celdas[0].texto), ['Sin ventas en el período']);
+});
+
+const ER = {
+  ingresos: { ventasOrdenes: 100000, ingresosManuales: 25000, notasCredito: -10000, total: 115000 },
+  gastos: [{ categoria: 'Flores y Plantas', monto: 40000 }, { categoria: 'Honorarios Terreno', monto: 10000 }],
+  gastosTotal: 50000, resultado: 65000, margen: 56.5, iva: { debito: 20900, credito: 7600, saldo: 13300 },
+};
+
+test('R10: filasEstadoResultados — ingresos, gastos por categoría, resultado y margen, en ese orden; totales marcados', () => {
+  const f = filasEstadoResultados(ER);
+  assert.deepEqual(f.map((x) => x.celdas.map((c) => c.texto)), [
+    ['Ventas por órdenes pagadas', '$100.000'], ['Ingresos manuales', '$25.000'], ['(−) Notas de crédito', '-$10.000'], ['Ingresos netos', '$115.000'],
+    ['Flores y Plantas', '$40.000'], ['Honorarios Terreno', '$10.000'], ['Gastos netos', '$50.000'], ['Resultado del período', '$65.000'], ['Margen sobre ingresos', '56,5 %'],
+  ]);
+  assert.deepEqual(f.map((x) => Boolean(x.total)), [false, false, false, true, false, false, true, true, false]);
+  assert.ok(f[4].celdas[0].sangria && f[5].celdas[0].sangria, 'las categorías van con sangría');
+});
+
+test('R10: resultado negativo en rojo; sin ingresos el margen dice «Sin ingresos»; sin gastos no hay filas de categoría', () => {
+  const f = filasEstadoResultados({ ...ER, gastos: [], gastosTotal: 0, resultado: -5, margen: null, ingresos: { ventasOrdenes: 0, ingresosManuales: 0, notasCredito: 0, total: 0 } });
+  const res = f.find((x) => x.celdas[0].texto === 'Resultado del período');
+  assert.equal(res.celdas[1].tono, 'negativo');
+  assert.equal(f.at(-1).celdas[1].texto, 'Sin ingresos');
+  assert.equal(f.filter((x) => x.celdas[0].sangria).length, 0);
+});
+
+test('R10: filasIva — débito, crédito y saldo, aparte del resultado', () => {
+  assert.deepEqual(filasIva(ER).map((x) => x.celdas.map((c) => c.texto)), [['IVA débito (ventas)', '$20.900'], ['IVA crédito (compras y gastos)', '$7.600'], ['IVA por pagar estimado', '$13.300']]);
+  assert.equal(filasIva(ER)[2].total, true);
+});
+
 test('R14: pintarTarjetas y pintarFilas usan textContent; un nombre con HTML se queda como texto', () => {
   const d = doc();
   const destino = d.createElement('div');
@@ -95,6 +130,8 @@ test('R14: pintarTarjetas y pintarFilas usan textContent; un nombre con HTML se 
   assert.equal(tbody.children[0].children[0].tag, 'td');
   assert.match(tbody.children[0].children[1].className, /text-right/);
   assert.match(tbody.children[0].children[1].className, /text-rose/);
+  pintarFilas(d, tbody, [{ celdas: [{ texto: 'x', sangria: true }] }]);
+  assert.match(tbody.children[0].children[0].className, /pl-6/);
   const fuente = readFileSync(new URL('./gerencia-vistas.js', import.meta.url), 'utf8');
   assert.doesNotMatch(fuente, /innerHTML|outerHTML|insertAdjacentHTML|document\.|firebase|setDoc|updateDoc|addDoc|deleteDoc/);
 });

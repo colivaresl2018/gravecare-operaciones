@@ -105,6 +105,59 @@
         </div>
       </section>
 
+      <!-- Planes vendidos, niveles y tipo de servicio (solo órdenes pagadas del período; montos netos) -->
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-4">
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-[#002d1a]">Planes vendidos</h2>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Plan</th>
+                  <th class="px-3 py-2 text-right">Órdenes</th>
+                  <th class="px-3 py-2 text-right">Monto neto</th>
+                  <th class="px-3 py-2 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-planes"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-[#002d1a]">Niveles</h2>
+          <p class="text-[11px] text-slate-400 mt-1">Si la orden no trae nivel, se usa el nombre del plan.</p>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Nivel</th>
+                  <th class="px-3 py-2 text-right">Órdenes</th>
+                  <th class="px-3 py-2 text-right">Monto neto</th>
+                  <th class="px-3 py-2 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-niveles"></tbody>
+            </table>
+          </div>
+        </section>
+        <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
+          <h2 class="text-sm font-bold text-[#002d1a]">Tipo de servicio</h2>
+          <div class="overflow-x-auto mt-3">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Tipo</th>
+                  <th class="px-3 py-2 text-right">Órdenes</th>
+                  <th class="px-3 py-2 text-right">Monto neto</th>
+                  <th class="px-3 py-2 text-right">%</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-tipo"></tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
         <!-- Gastos por tipo -->
         <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
@@ -141,6 +194,36 @@
           </div>
         </section>
       </div>
+
+      <!-- Estado de resultados gerencial (no contable) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
+        <h2 class="text-sm font-bold text-[#002d1a]">Estado de resultados gerencial</h2>
+        <p class="text-[11px] text-slate-500 mt-1">Es una vista de gestión, no es un estado financiero contable: usa las fechas de pago y de los documentos (no el devengado) y solo lo registrado en el sistema. El IVA va aparte y no entra en el resultado.</p>
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-3">
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">Concepto</th>
+                  <th class="px-3 py-2 text-right">Monto neto</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-resultados"></tbody>
+            </table>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left">
+              <thead>
+                <tr class="text-[10px] uppercase text-slate-500">
+                  <th class="px-3 py-2">IVA del período (fuera del resultado)</th>
+                  <th class="px-3 py-2 text-right">Monto</th>
+                </tr>
+              </thead>
+              <tbody id="tabla-iva"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -151,9 +234,9 @@
     import { getFirestore, collection, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
     import { exigirStaff } from "./js/acceso-staff.js"; // control de acceso por claim (B-13)
     import { hoyIso } from "./js/fechas-semana.js?v=b5";
-    import { filasVentas, filasMovimientos, filasNotas, filasOC, puedeVerGerencia } from "./js/gerencia-datos.js?v=ger1";
-    import { resolverRango, rangoAnterior, agrupacionSugerida, periodosDelRango, serieVentasGastos, resumenPeriodo, gastosPorTipo, ocPorEstado, ocPorPagar } from "./js/gerencia-calculos.js?v=ger1";
-    import { armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC as filasTablaOC, textoCobertura, pintarTarjetas, pintarFilas } from "./js/gerencia-vistas.js?v=ger1";
+    import { filasVentas, filasMovimientos, filasNotas, filasOC, puedeVerGerencia } from "./js/gerencia-datos.js?v=ger2";
+    import { resolverRango, rangoAnterior, agrupacionSugerida, periodosDelRango, serieVentasGastos, resumenPeriodo, gastosPorTipo, ocPorEstado, ocPorPagar, ventasPorPlan, ventasPorNivel, ventasPorTipoServicio, estadoResultados } from "./js/gerencia-calculos.js?v=ger2";
+    import { armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC as filasTablaOC, filasParticipacion, filasEstadoResultados, filasIva, textoCobertura, pintarTarjetas, pintarFilas } from "./js/gerencia-vistas.js?v=ger2";
 
     const app = getApps().length === 0 ? initializeApp(FIREBASE_CONFIG) : getApps()[0];
     const auth = getAuth(app);
@@ -331,6 +414,12 @@
         pintarGrafico(serie);
         pintarFilas(document, $("tabla-serie"), filasSerie(serie));
       }
+      pintarFilas(document, $("tabla-planes"), fallos.ordenes ? filasNoDisponible() : filasParticipacion(ventasPorPlan(datos, rango), "Sin planes vendidos en el período"));
+      pintarFilas(document, $("tabla-niveles"), fallos.ordenes ? filasNoDisponible() : filasParticipacion(ventasPorNivel(datos, rango), "Sin planes vendidos en el período"));
+      pintarFilas(document, $("tabla-tipo"), fallos.ordenes ? filasNoDisponible() : filasParticipacion(ventasPorTipoServicio(datos, rango), "Sin servicios vendidos en el período"));
+      const resultados = estadoResultados(datos, rango);
+      pintarFilas(document, $("tabla-resultados"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasEstadoResultados(resultados));
+      pintarFilas(document, $("tabla-iva"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasIva(resultados));
       pintarFilas(document, $("tabla-gastos"), fallos.gastos ? filasNoDisponible() : filasGastos(gastosPorTipo(datos, rango)));
       pintarFilas(document, $("tabla-oc"), fallos.oc ? filasNoDisponible() : filasTablaOC(ocPorEstado(datos, rango)));
     }

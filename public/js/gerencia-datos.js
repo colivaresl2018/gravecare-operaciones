@@ -12,6 +12,7 @@
  */
 import { cuentaComoIngreso, fechaDelIngreso } from './orden-pagada.js';
 import { desglosarBruto } from './notas-credito.js';
+import { nombrePlanDeOrden, esSpot } from './planificacion-servicios.js?v=b5'; // mismo criterio de plan y de Spot que Planificación (URL idéntica a la de esas páginas)
 
 const ZONA = 'America/Santiago';
 const FORMATO_DIA = new Intl.DateTimeFormat('en-CA', { timeZone: ZONA, year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -69,7 +70,8 @@ export function montoBruto(orden) {
  * Ventas: una fila por orden que cuenta como ingreso (pagada, estado Confirmado, no de prueba; regla 11) y con monto > 0.
  * neto = bruto / 1,19 redondeado (igual que «Gastos e Ingresos»); iva = bruto − neto.
  * @param {{id:string, data:object}[]} docs
- * @returns {{filas:{id,fecha,bruto,neto,iva}[], cobertura:{leidas,contadas,sinFecha,noContadas}}}
+ * Además de los montos, cada fila lleva `plan`, `nivel` (D7) y `tipoServicio` ('Spot' | 'Plan anual'); lo que falta queda como «Sin dato».
+ * @returns {{filas:{id,fecha,bruto,neto,iva,plan,nivel,tipoServicio}[], cobertura:{leidas,contadas,sinFecha,noContadas}}}
  */
 export function filasVentas(docs) {
   const filas = [];
@@ -87,7 +89,10 @@ export function filasVentas(docs) {
       continue;
     }
     const neto = Math.round(bruto / 1.19);
-    filas.push({ id, fecha, bruto, neto, iva: bruto - neto });
+    const nombrePlan = nombrePlanDeOrden(data);
+    const plan = nombrePlan && !nombrePlan.startsWith('[object') ? nombrePlan : 'Sin dato'; // un valor que no es texto (objeto) no es un plan
+    const nivel = String(data.nivel ?? '').trim() || plan; // D7: el campo nivel; si falta, el nombre del plan
+    filas.push({ id, fecha, bruto, neto, iva: bruto - neto, plan, nivel, tipoServicio: esSpot(data) ? 'Spot' : 'Plan anual' });
     cobertura.contadas++;
   }
   return { filas, cobertura };
@@ -132,7 +137,8 @@ export function filasNotas(docs) {
     }
     const bruto = Math.round(numero(data.montoBruto ?? data.total ?? 0));
     const neto = data.neto !== undefined && data.neto !== null ? numero(data.neto) : desglosarBruto(bruto).neto;
-    filas.push({ id, fecha, neto: -Math.abs(neto) });
+    const iva = data.iva !== undefined && data.iva !== null ? numero(data.iva) : data.neto !== undefined && data.neto !== null ? bruto - neto : desglosarBruto(bruto).iva;
+    filas.push({ id, fecha, neto: -Math.abs(neto), iva: -Math.abs(iva) });
   }
   return { filas, sinFecha };
 }

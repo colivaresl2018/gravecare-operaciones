@@ -92,6 +92,16 @@ test('R19: el menú «Gerencia» se oculta a quien no es administrador (el resto
   assert.match(portal, /querySelectorAll\("\.solo-administrador"\)/);
 });
 
+test('etapa 2 (R6, R10): planes, niveles, tipo de servicio y estado de resultados gerencial (no contable) con el IVA aparte', () => {
+  for (const id of ['tabla-planes', 'tabla-niveles', 'tabla-tipo', 'tabla-resultados', 'tabla-iva']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(html, /Estado de resultados gerencial/);
+  assert.match(html, /no es un estado financiero contable|no contable/i, 'se rotula como no contable (D3)');
+  assert.doesNotMatch(html, />\s*Balance\s*</i, 'no se llama «balance» (D3)');
+  for (const f of ['ventasPorPlan', 'ventasPorNivel', 'ventasPorTipoServicio', 'estadoResultados']) assert.match(script, new RegExp(`${f}\\(datos, rango\\)`), f);
+  assert.match(script, /fallos\.ordenes \? filasNoDisponible\(\)/, 'planes/niveles/tipo no dicen «sin ventas» si las órdenes no se leyeron');
+  assert.match(script, /fallos\.ordenes \|\| fallos\.gastos \? filasNoDisponible\(\)/, 'el estado de resultados no se muestra a medias');
+});
+
 test('sin claves ni secretos en la página', () => {
   assert.doesNotMatch(html, /AIza[0-9A-Za-z_-]{20,}/);
 });
