@@ -74,8 +74,13 @@ test('si el guardado falla, la fila queda como estaba y se avisa; si sale bien, 
   assert.match(cuerpo, /finally/);
   assert.match(cuerpo, /edicionEnCurso = false/);
   // aplicar el cambio local y repintar solo ocurre DESPUÉS de que el guardado terminó bien
-  const iGuardar = cuerpo.search(/await (guardarCambioFecha|guardarCambioOperador)\(/);
-  const iAplicar = cuerpo.indexOf('aplicarCambioEnOrden(');
+  // (desde «Planificación óptima» el guardado vive en guardarCambioDeVisita, compartido con la aprobación de propuestas)
+  assert.match(cuerpo, /await guardarCambioDeVisita\(/, 'el modal guarda por la función compartida');
+  const j = script.indexOf('async function guardarCambioDeVisita');
+  assert.ok(j > 0, 'existe guardarCambioDeVisita');
+  const compartido = script.slice(j, script.indexOf('\n    }\n', j));
+  const iGuardar = compartido.search(/await (guardarCambioFecha|guardarCambioOperador)\(/);
+  const iAplicar = compartido.indexOf('aplicarCambioEnOrden(');
   assert.ok(iGuardar > 0 && iAplicar > iGuardar, 'aplica el cambio local después del guardado');
   assert.match(cuerpo, /catch \(e\)/);
   assert.match(cuerpo, /No se pudo guardar el cambio/);
