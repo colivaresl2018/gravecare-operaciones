@@ -102,6 +102,35 @@ test('etapa 2 (R6, R10): planes, niveles, tipo de servicio y estado de resultado
   assert.match(script, /fallos\.ordenes \|\| fallos\.gastos \? filasNoDisponible\(\)/, 'el estado de resultados no se muestra a medias');
 });
 
+test('etapa 3 (R11, D8-A): clientes nuevos por comuna con mapa propio (SVG, sin Google ni claves), tabla y tarjeta', () => {
+  for (const id of ['mapa-clientes', 'tabla-clientes', 'cobertura-clientes', 'aviso-mapa']) assert.ok(html.includes(`id="${id}"`), id);
+  assert.match(html, /Clientes nuevos por comuna/);
+  assert.doesNotMatch(html + script, /maps\.googleapis|google\.maps/, 'el mapa no usa Google Maps (la clave no va en el código servido)');
+  for (const f of ['filasClientes', 'clientesNuevos', 'tarjetaClientesNuevos', 'filasClientesPorComuna', 'puntosMapa', 'pintarMapa', 'textoCoberturaClientes']) assert.ok(script.includes(f), f);
+  assert.match(script, /fallos\.ordenes\) \{\s*pintarFilas\(document, \$\("tabla-clientes"\), filasNoDisponible\(\)\)/, 'si no se leyeron las órdenes no se dice «sin clientes nuevos»');
+});
+
+test('etapa 3: el RUT y los datos del titular no llegan al DOM ni a la consola desde la página', () => {
+  assert.doesNotMatch(script, /\.rut\b|rutDni|titular|\.email|telefono|direccion/i);
+  assert.doesNotMatch(script, /console\.(log|info)/);
+});
+
+test('etapa 3: los módulos nuevos van con ?v= (misma versión que usa la página) y no escriben', () => {
+  const enPagina = new Map([...script.matchAll(/from "\.\/js\/([a-z0-9-]+\.js)(\?v=[A-Za-z0-9]+)?"/g)].map((m) => [m[1], m[2] || '']));
+  for (const f of ['gerencia-clientes.js', 'gerencia-mapa.js']) {
+    assert.ok(enPagina.has(f), `la página importa ${f}`);
+    assert.match(enPagina.get(f), /^\?v=/, `${f} con ?v=`);
+  }
+  for (const modulo of ['gerencia-clientes.js', 'gerencia-mapa.js', 'gerencia-comunas.js']) {
+    const fuente = leer('js', modulo);
+    assert.doesNotMatch(fuente, /\b(setDoc|updateDoc|addDoc|deleteDoc|runTransaction|writeBatch|httpsCallable)\b/, modulo);
+    for (const m of fuente.matchAll(/^import [^\n]*? from '\.\/([a-z0-9-]+\.js)(\?v=[A-Za-z0-9]+)?';/gm)) {
+      if (enPagina.has(m[1])) assert.equal(m[2] || '', enPagina.get(m[1]), `${modulo} → ${m[1]}: misma versión que la página`);
+      if (m[1].startsWith('gerencia-')) assert.match(m[2] || '', /^\?v=/, `${modulo} → ${m[1]} debe llevar ?v=`);
+    }
+  }
+});
+
 test('sin claves ni secretos en la página', () => {
   assert.doesNotMatch(html, /AIza[0-9A-Za-z_-]{20,}/);
 });
