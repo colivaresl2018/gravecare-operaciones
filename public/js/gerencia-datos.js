@@ -91,7 +91,7 @@ export function filasVentas(docs) {
     const neto = Math.round(bruto / 1.19);
     const nombrePlan = nombrePlanDeOrden(data);
     const plan = nombrePlan && !nombrePlan.startsWith('[object') ? nombrePlan : 'Sin dato'; // un valor que no es texto (objeto) no es un plan
-    const nivel = String(data.nivel ?? '').trim() || plan; // D7: el campo nivel; si falta, el nombre del plan
+    const nivel = typeof data.nivel === 'string' && data.nivel.trim() ? data.nivel.trim() : 'Sin dato'; // D7 (ajustado por el dueño): nivel = arreglo floral (campo nivel); si falta, «Sin dato»
     filas.push({ id, fecha, bruto, neto, iva: bruto - neto, plan, nivel, tipoServicio: esSpot(data) ? 'Spot' : 'Plan anual' });
     cobertura.contadas++;
   }

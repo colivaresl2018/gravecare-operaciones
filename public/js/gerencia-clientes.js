@@ -9,7 +9,7 @@
  * correo, teléfono ni dirección, y este módulo no imprime nada. Solo lee: no escribe, no toca el DOM ni importa Firebase.
  */
 import { cuentaComoIngreso, fechaDelIngreso } from './orden-pagada.js';
-import { aFechaIso } from './gerencia-datos.js?v=ger2';
+import { aFechaIso } from './gerencia-datos.js?v=ger5';
 import { comunaConocida, comunaDeCementerio, ubicacionDeComuna } from './gerencia-comunas.js?v=ger3';
 
 export const SIN_COMUNA = 'Sin comuna';
