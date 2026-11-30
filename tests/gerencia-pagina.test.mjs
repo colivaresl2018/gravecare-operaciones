@@ -102,6 +102,12 @@ test('etapa 2 (R6, R10): planes, niveles, tipo de servicio y estado de resultado
   assert.match(script, /fallos\.ordenes \|\| fallos\.gastos \? filasNoDisponible\(\)/, 'el estado de resultados no se muestra a medias');
 });
 
+test('niveles: nivel es el arreglo floral; sin nivel se agrupa en «Sin dato» y la pantalla ya no dice que se usa el nombre del plan', () => {
+  assert.match(html, /arreglo floral/i);
+  assert.match(html, /Sin dato/);
+  assert.doesNotMatch(html, /se usa el nombre del plan/);
+});
+
 test('etapa 4 (R11, R12): proyección simple y posición simplificada, rotuladas; sin IA y sin llamadas externas', () => {
   for (const id of ['grafico-proyeccion', 'tabla-proyeccion', 'texto-proyeccion', 'f-horizonte', 'tabla-posicion']) assert.ok(html.includes(`id="${id}"`), id);
   assert.match(html, /Proyecci[oó]n/);

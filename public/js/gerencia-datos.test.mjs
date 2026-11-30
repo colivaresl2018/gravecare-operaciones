@@ -106,9 +106,9 @@ test('D1: ven Gerencia los administradores (administrador / admin, sin importar 
   for (const no of [{ rol: 'supervisor' }, { rol: 'operador' }, { rol: 'administrador', activo: false }, { rol: 'operador', dueno: 'true' }, {}, null, undefined]) assert.equal(puedeVerGerencia(no), false, JSON.stringify(no));
 });
 
-test('R6: plan = servicio.planNombre, si no planNombre, si no plan/tipoPlan (texto); nivel = campo nivel y, si falta, el nombre del plan (D7)', () => {
+test('R6: plan = servicio.planNombre, si no planNombre, si no plan/tipoPlan (texto); nivel = solo el campo nivel (arreglo floral); si falta, «Sin dato» y no el nombre del plan', () => {
   const v = (data) => filasVentas([orden('X', data)]).filas[0];
-  assert.deepEqual([v({ servicio: { planNombre: ' Plan 4 ' } }).plan, v({ servicio: { planNombre: 'Plan 4' } }).nivel], ['Plan 4', 'Plan 4']);
+  assert.deepEqual([v({ servicio: { planNombre: ' Plan 4 ' } }).plan, v({ servicio: { planNombre: 'Plan 4' } }).nivel], ['Plan 4', 'Sin dato']);
   assert.equal(v({ planNombre: 'Plan 12' }).plan, 'Plan 12');
   assert.equal(v({ plan: 'Plan 6' }).plan, 'Plan 6');
   assert.equal(v({ tipoPlan: 'Plan 6' }).plan, 'Plan 6');

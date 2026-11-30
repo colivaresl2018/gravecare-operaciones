@@ -125,7 +125,7 @@
         </section>
         <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4">
           <h2 class="text-sm font-bold text-[#002d1a]">Niveles</h2>
-          <p class="text-[11px] text-slate-400 mt-1">Si la orden no trae nivel, se usa el nombre del plan.</p>
+          <p class="text-[11px] text-slate-400 mt-1">Nivel del arreglo floral. Si la orden no trae nivel, se agrupa en «Sin dato».</p>
           <div class="overflow-x-auto mt-3">
             <table class="w-full text-left">
               <thead>
@@ -309,9 +309,9 @@
     import { getFirestore, collection, getDocs, getDoc, doc } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
     import { exigirStaff } from "./js/acceso-staff.js"; // control de acceso por claim (B-13)
     import { hoyIso } from "./js/fechas-semana.js?v=b5";
-    import { filasVentas, filasMovimientos, filasNotas, filasOC, puedeVerGerencia } from "./js/gerencia-datos.js?v=ger2";
+    import { filasVentas, filasMovimientos, filasNotas, filasOC, puedeVerGerencia } from "./js/gerencia-datos.js?v=ger5";
     import { resolverRango, rangoAnterior, agrupacionSugerida, periodosDelRango, serieVentasGastos, resumenPeriodo, gastosPorTipo, ocPorEstado, ocPorPagar, ventasPorPlan, ventasPorNivel, ventasPorTipoServicio, estadoResultados } from "./js/gerencia-calculos.js?v=ger2";
-    import { filasClientes, clientesNuevos } from "./js/gerencia-clientes.js?v=ger3";
+    import { filasClientes, clientesNuevos } from "./js/gerencia-clientes.js?v=ger5";
     import { tarjetaClientesNuevos, filasClientesPorComuna, textoCoberturaClientes, puntosMapa, pintarMapa } from "./js/gerencia-mapa.js?v=ger3";
     import { proyeccionMensual, posicionSimplificada } from "./js/gerencia-proyeccion.js?v=ger4";
     import { datosGraficoProyeccion, filasProyeccion, textoProyeccion, filasPosicion } from "./js/gerencia-proyeccion-vistas.js?v=ger4";

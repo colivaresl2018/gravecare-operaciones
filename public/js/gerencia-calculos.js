@@ -215,7 +215,7 @@ export function ventasPorPlan(datos, rango) {
   return participacion(ventasDeOrdenes(datos, rango), 'plan');
 }
 
-/** Ventas por nivel (D7: el campo `nivel` de la orden; si falta, el nombre del plan). */
+/** Ventas por nivel (D7: el campo `nivel` de la orden, que es el arreglo floral; si falta, «Sin dato»). */
 export function ventasPorNivel(datos, rango) {
   return participacion(ventasDeOrdenes(datos, rango), 'nivel');
 }
