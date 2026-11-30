@@ -251,6 +251,54 @@
           </div>
         </div>
       </section>
+
+      <!-- Posición simplificada (no es un balance contable) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
+        <h2 class="text-sm font-bold text-[#002d1a]">Posición simplificada</h2>
+        <p class="text-[11px] text-slate-500 mt-1">Posición simplificada, no es un balance contable: no incluye caja ni bancos, deudas, activos ni patrimonio; solo lo registrado en el sistema. Usa el período elegido arriba, salvo las órdenes de compra por pagar, que son a hoy.</p>
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-[10px] uppercase text-slate-500">
+                <th class="px-3 py-2">Concepto</th>
+                <th class="px-3 py-2 text-right">Monto</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-posicion"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Proyección simple por tendencia lineal (usa todo el historial mensual; no depende del filtro de fechas) -->
+      <section class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 mb-4">
+        <div class="flex flex-wrap items-end justify-between gap-2">
+          <h2 class="text-sm font-bold text-[#002d1a]">Proyección de ventas y gastos</h2>
+          <div>
+            <label for="f-horizonte" class="block text-[10px] uppercase font-bold text-slate-500 mb-1">Meses a proyectar</label>
+            <select id="f-horizonte" class="px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-[#002d1a]">
+              <option value="3" selected>3 meses</option>
+              <option value="6">6 meses</option>
+              <option value="12">12 meses</option>
+            </select>
+          </div>
+        </div>
+        <p id="texto-proyeccion" class="text-[11px] text-slate-500 mt-1"></p>
+        <p id="aviso-grafico-proyeccion" class="hidden text-xs text-slate-500 mt-2"></p>
+        <div id="caja-grafico-proyeccion" class="relative h-64 mt-3"><canvas id="grafico-proyeccion" aria-label="Gráfico de ventas y gastos reales y proyectados por mes" role="img"></canvas></div>
+        <div class="overflow-x-auto mt-3">
+          <table class="w-full text-left">
+            <thead>
+              <tr class="text-[10px] uppercase text-slate-500">
+                <th class="px-3 py-2">Mes proyectado</th>
+                <th class="px-3 py-2 text-right">Ventas netas</th>
+                <th class="px-3 py-2 text-right">Gastos netos</th>
+                <th class="px-3 py-2 text-right">Resultado</th>
+              </tr>
+            </thead>
+            <tbody id="tabla-proyeccion"></tbody>
+          </table>
+        </div>
+      </section>
     </div>
   </div>
 
@@ -265,6 +313,8 @@
     import { resolverRango, rangoAnterior, agrupacionSugerida, periodosDelRango, serieVentasGastos, resumenPeriodo, gastosPorTipo, ocPorEstado, ocPorPagar, ventasPorPlan, ventasPorNivel, ventasPorTipoServicio, estadoResultados } from "./js/gerencia-calculos.js?v=ger2";
     import { filasClientes, clientesNuevos } from "./js/gerencia-clientes.js?v=ger3";
     import { tarjetaClientesNuevos, filasClientesPorComuna, textoCoberturaClientes, puntosMapa, pintarMapa } from "./js/gerencia-mapa.js?v=ger3";
+    import { proyeccionMensual, posicionSimplificada } from "./js/gerencia-proyeccion.js?v=ger4";
+    import { datosGraficoProyeccion, filasProyeccion, textoProyeccion, filasPosicion } from "./js/gerencia-proyeccion-vistas.js?v=ger4";
     import { armarTarjetas, datosGrafico, filasSerie, filasGastos, filasOC as filasTablaOC, filasParticipacion, filasEstadoResultados, filasIva, textoCobertura, pintarTarjetas, pintarFilas } from "./js/gerencia-vistas.js?v=ger2";
 
     const app = getApps().length === 0 ? initializeApp(FIREBASE_CONFIG) : getApps()[0];
@@ -280,6 +330,7 @@
     let fallos = { ordenes: false, gastos: false, oc: false, notas: false };
     let hora = "";
     let grafico = null;
+    let graficoProy = null;
     let cargando = false;
 
     const $ = (id) => document.getElementById(id);
@@ -414,6 +465,53 @@
       });
     }
 
+    // Gráfico de líneas: lo real en trazo continuo y la proyección punteada. Sin proyección (o sin Chart.js) queda la tabla.
+    function pintarGraficoProyeccion(proy) {
+      const caja = $("caja-grafico-proyeccion");
+      const aviso = $("aviso-grafico-proyeccion");
+      if (graficoProy) { graficoProy.destroy(); graficoProy = null; }
+      aviso.classList.add("hidden");
+      if (!proy || !proy.suficiente) {
+        caja.classList.add("hidden");
+        return;
+      }
+      if (typeof Chart === "undefined") {
+        caja.classList.add("hidden");
+        aviso.textContent = "El gráfico no está disponible ahora; la tabla de abajo muestra la proyección.";
+        aviso.classList.remove("hidden");
+        return;
+      }
+      caja.classList.remove("hidden");
+      const g = datosGraficoProyeccion(proy);
+      const linea = (label, data, color, punteada) => ({ label, data, borderColor: color, backgroundColor: color, borderDash: punteada ? [6, 4] : [], tension: 0, spanGaps: false, pointRadius: 3 });
+      graficoProy = new Chart($("grafico-proyeccion"), {
+        type: "line",
+        data: {
+          labels: g.etiquetas,
+          datasets: [
+            linea("Ventas netas (real)", g.ventasReal, "#002d1a", false),
+            linea("Ventas netas (proyección)", g.ventasProyectada, "#002d1a", true),
+            linea("Gastos netos (real)", g.gastosReal, "#d97706", false),
+            linea("Gastos netos (proyección)", g.gastosProyectada, "#d97706", true),
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          scales: { y: { beginAtZero: true, ticks: { callback: (v) => "$" + Number(v).toLocaleString("es-CL") } } },
+          plugins: { tooltip: { callbacks: { label: (c) => c.dataset.label + ": $" + Number(c.parsed.y).toLocaleString("es-CL") } } },
+        },
+      });
+    }
+
+    // La proyección usa todo el historial mensual y la fecha de hoy: no depende del filtro de fechas.
+    function pintarProyeccion() {
+      const proy = proyeccionMensual(datos, hoyIso(), Number($("f-horizonte").value));
+      pintarFilas(document, $("tabla-proyeccion"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasProyeccion(proy));
+      $("texto-proyeccion").textContent = fallos.ordenes || fallos.gastos ? "No disponible: no se pudieron leer las órdenes o los gastos, y una proyección a medias engaña." : textoProyeccion(proy);
+      pintarGraficoProyeccion(fallos.ordenes || fallos.gastos ? null : proy);
+    }
+
     const LIENZO_MAPA = { ancho: 600, alto: 480 };
 
     function pintarClientes(nuevos) {
@@ -478,12 +576,14 @@
       pintarFilas(document, $("tabla-iva"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasIva(resultados));
       pintarFilas(document, $("tabla-gastos"), fallos.gastos ? filasNoDisponible() : filasGastos(gastosPorTipo(datos, rango)));
       pintarFilas(document, $("tabla-oc"), fallos.oc ? filasNoDisponible() : filasTablaOC(ocPorEstado(datos, rango)));
+      pintarFilas(document, $("tabla-posicion"), fallos.ordenes || fallos.gastos ? filasNoDisponible() : filasPosicion(posicionSimplificada(datos, rango), { ocDisponible: !fallos.oc }));
+      pintarProyeccion();
     }
 
     let usuarioActual = null;
 
     for (const id of ["f-periodo"]) $(id).addEventListener("change", () => { ajustarControlesDeFecha(); pintarGerencia(); });
-    for (const id of ["f-dia", "f-desde", "f-hasta", "f-agrupar"]) $(id).addEventListener("change", () => pintarGerencia());
+    for (const id of ["f-dia", "f-desde", "f-hasta", "f-agrupar", "f-horizonte"])$(id).addEventListener("change", () => pintarGerencia());
     $("btn-actualizar").addEventListener("click", () => { if (usuarioActual) cargarDatos(usuarioActual); });
     $("btn-reintentar").addEventListener("click", () => { if (usuarioActual) cargarDatos(usuarioActual); });
 
