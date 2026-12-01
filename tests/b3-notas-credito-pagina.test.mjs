@@ -50,10 +50,11 @@ test('las notas se guardan en la colección aditiva «notasCredito» y nunca se 
 
 test('de «ordenes» solo se lee (contrato con la web) y el ingreso sigue pasando por cuentaComoIngreso', () => {
   assert.match(html, /import \{ cuentaComoIngreso, fechaDelIngreso \} from "\.\/js\/orden-pagada\.js"/);
-  assert.match(html, /if \(totalBruto > 0 && cuentaComoIngreso\(ord\)\)/);
+  assert.match(html, /if \(totalBruto > 0 && cuentaComoIngreso\(ord\) && !\(ord\.anulacion && ord\.anulacion\.estado === 'anulada'\)\)/);
   assert.equal(html.split('getDocs(collection(db, "ordenes"))').length - 1, 1);
-  // La única escritura a ordenes es la que ya existía: adjuntar el comprobante a una orden Webpay.
-  assert.equal(html.split('updateDoc(doc(db, "ordenes"').length - 1, 1);
+  // Escrituras a ordenes: adjuntar el comprobante (B-3) y marcar la anulación (B-9, spec 086). Solo esas dos.
+  assert.equal(html.split('updateDoc(doc(db, "ordenes"').length - 1, 2);
+  assert.match(html, /updateDoc\(doc\(db, "ordenes", idOrdenAnulando\), \{ anulacion: \{/);
   assert.doesNotMatch(html, /addDoc\(collection\(db, "ordenes"\)|setDoc\(doc\(db, "ordenes"|deleteDoc\(doc\(db, "ordenes"/);
 });
 
