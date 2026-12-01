@@ -488,6 +488,7 @@
       getFirestore, 
       collection, 
       getDocs, 
+      getDoc, 
       addDoc, 
       updateDoc,
       deleteDoc, 
@@ -935,7 +936,8 @@
           const ord = d.data();
           const totalBruto = Number(ord.montoTotal || ord.total || ord.precioNumerico || 0);
           // N80 (B-2): ingreso solo si la orden está pagada con estado Confirmado (no Oneclick inscrito sin cobro) y no es de prueba (modoPago integracion).
-          if (totalBruto > 0 && cuentaComoIngreso(ord)) {
+          // Spec 086 (B-9): una venta anulada sale del libro (no suma ingreso ni débito).
+          if (totalBruto > 0 && cuentaComoIngreso(ord) && !(ord.anulacion && ord.anulacion.estado === 'anulada')) {
             const neto = Math.round(totalBruto / 1.19);
             const ivaDebito = totalBruto - neto;
             const f = extraerFechaDate(fechaDelIngreso(ord)); // N80: fechaPago cuando existe
@@ -1160,6 +1162,9 @@
           detalleNota = `<br><span style="font-size: 0.72rem; color: #64748b;">${saldoBoleta > 0 ? "Con notas de crédito: saldo " + formatearDinero(saldoBoleta) : "Compensada con notas de crédito"}</span>`;
         }
 
+        const botonAnular = (m.origen === 'Webpay' && puedeAnularLibro) ? `
+          <button type="button" data-anular-id="${esc(m.id)}" class="btn-subir-accion" title="Marcar la venta como anulada: sale del libro de Gastos e ingresos">Anular</button>
+        ` : '';
         const botonEliminar = m.origen === 'Manual' ? `
           <button type="button" data-del-id="${esc(m.id)}" style="background: none; border: none; color: #ef4444; font-weight: bold; cursor: pointer; font-size: 0.75rem; padding: 0.2rem 0.4rem;">
             Eliminar
@@ -1192,6 +1197,7 @@
             <td style="text-align: right; white-space: nowrap;">
               <div style="display: inline-flex; align-items: center; gap: 0.4rem; justify-content: flex-end;">
                 ${botonNota}
+                ${botonAnular}
                 ${botonSubir}
                 ${botonEliminar}
               </div>
@@ -1431,6 +1437,11 @@
 
     // Delegación de eventos en la tabla (Eliminar y Cargar Factura/Boleta)
     document.getElementById("tabla-movimientos")?.addEventListener("click", async (e) => {
+      const btnAnular = e.target.closest("button[data-anular-id]");
+      if (btnAnular) {
+        abrirAnulacion(btnAnular.getAttribute("data-anular-id"));
+        return;
+      }
       const btnNota = e.target.closest("button[data-nc-id]");
       if (btnNota) {
         abrirNotaDesdeBoleta(btnNota.getAttribute("data-nc-origen"), btnNota.getAttribute("data-nc-id"));
@@ -1498,6 +1509,60 @@
     document.getElementById("periodo-tributario-mes")?.addEventListener("change", recalcularLiquidacionTributaria);
     document.getElementById("periodo-tributario-anio")?.addEventListener("change", recalcularLiquidacionTributaria);
 
+    // ---- B-9 (spec 086, fase 1): anular una venta Webpay = solo marcar la orden; sale del libro. Sin llamada a Transbank. ----
+    let puedeAnularLibro = false;
+    const ROLES_ANULAR_LIBRO = ["administrador", "admin"];
+    async function esAdministradorLibro(uid) {
+      try {
+        const snap = await getDoc(doc(db, "staff", uid));
+        if (!snap.exists()) return false;
+        const s = snap.data();
+        return s.dueno === true || ROLES_ANULAR_LIBRO.includes(s.rol);
+      } catch (e) {
+        return false;
+      }
+    }
+    let idOrdenAnulando = null;
+    function mostrarErrorAnulacion(texto) {
+      const el = document.getElementById("anular-error");
+      el.textContent = texto;
+      el.style.display = texto ? "block" : "none";
+    }
+    function abrirAnulacion(id) {
+      idOrdenAnulando = id;
+      document.getElementById("anular-orden").textContent = id;
+      document.getElementById("anular-motivo").value = "";
+      mostrarErrorAnulacion("");
+      document.getElementById("modal-anular").style.display = "flex";
+    }
+    function cerrarAnulacion() {
+      idOrdenAnulando = null;
+      document.getElementById("modal-anular").style.display = "none";
+    }
+    async function confirmarAnulacion() {
+      const motivo = document.getElementById("anular-motivo").value.trim();
+      if (!motivo || motivo.length > 300) {
+        mostrarErrorAnulacion("El motivo es obligatorio (hasta 300 caracteres).");
+        return;
+      }
+      const user = auth.currentUser;
+      if (!user || !idOrdenAnulando) return;
+      const nombre = String(user.displayName || user.email || "").slice(0, 120);
+      const boton = document.getElementById("anular-confirmar");
+      boton.disabled = true;
+      try {
+        await updateDoc(doc(db, "ordenes", idOrdenAnulando), { anulacion: { estado: "anulada", fecha: new Date().toISOString(), responsable: { uid: user.uid, nombre: nombre }, motivo: motivo } });
+        cerrarAnulacion();
+        await cargarDatosContables();
+      } catch (e) {
+        mostrarErrorAnulacion("No se pudo anular: " + e.message);
+      } finally {
+        boton.disabled = false;
+      }
+    }
+    document.getElementById("anular-cancelar")?.addEventListener("click", cerrarAnulacion);
+    document.getElementById("anular-confirmar")?.addEventListener("click", confirmarAnulacion);
+
     onAuthStateChanged(auth, async (user) => {
       if (!(await exigirStaff(auth, user))) return; // spec 040: exige staffActivo
       if (!user) {
@@ -1509,8 +1574,23 @@
       const campoFecha = document.getElementById("form-fecha");
       if (campoFecha) campoFecha.value = hoy;
 
+      puedeAnularLibro = await esAdministradorLibro(user.uid);
       await cargarDatosContables();
     });
   </script>
+  <div id="modal-anular" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5); z-index: 1000; align-items: center; justify-content: center; padding: 1rem;">
+    <div style="background: #ffffff; border-radius: 12px; max-width: 480px; width: 100%; padding: 1.25rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);">
+      <h3 style="margin: 0 0 0.5rem; font-size: 1rem; font-weight: 800; color: #0f172a;">Anular venta</h3>
+      <p style="font-size: 0.85rem; color: #475569; margin: 0 0 0.75rem;">Anula solo después de haber anulado el pago en el portal de Transbank. La venta sale del libro de Gastos e ingresos. No cambia la cuenta ni el servicio del cliente.</p>
+      <p style="font-size: 0.8rem; color: #64748b; margin: 0 0 0.75rem;">Orden: <strong id="anular-orden"></strong></p>
+      <label for="anular-motivo" style="display: block; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.3rem;">Motivo (obligatorio, hasta 300 caracteres)</label>
+      <textarea id="anular-motivo" rows="3" maxlength="300" style="width: 100%; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 6px; padding: 0.5rem;"></textarea>
+      <p id="anular-error" style="color: #dc2626; font-size: 0.8rem; margin: 0.5rem 0 0; display: none;"></p>
+      <div style="display: flex; gap: 0.5rem; justify-content: flex-end; margin-top: 1rem;">
+        <button type="button" id="anular-cancelar" class="btn-subir-accion">Cancelar</button>
+        <button type="button" id="anular-confirmar" class="btn-subir-accion" style="background: #dc2626; color: #ffffff;">Anular venta</button>
+      </div>
+    </div>
+  </div>
 </body>
 </html>
