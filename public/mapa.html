@@ -101,6 +101,7 @@
     import { esOrdenPagada, esOrdenDePrueba, INSIGNIA_PRUEBA } from "./js/orden-pagada.js";
     import { estaAnulada } from "./js/orden-pagada.js"; // N80: solo órdenes pagadas (B-2); insignia PRUEBA (B-1)
     import { ubicacionDeVisita, agruparMarcadores, contenidoMarcadorOperativo } from "./js/ubicacion-trabajo.js"; // ubicación: sepultura o catálogo oficial de cementerios
+    import { nombreClienteParaMostrar, contratosDeOrden, cargarContratos } from "./js/nombre-cliente.js"; // extractor único del nombre del cliente
     import { esc } from "./js/html-seguro.js"; // AUD-01: todo dato de Firestore se escapa antes de ir en innerHTML
     import { getFirestore, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.7.0/firebase-firestore.js";
 
@@ -138,6 +139,13 @@
 
     async function cargarTrabajosNoRealizados() {
       try {
+        // Respaldo del nombre del cliente: contratos (el staff puede leerlos), igual que todos-los-trabajos.
+        const contratosMap = await cargarContratos(async () => {
+          const sc = await getDocs(collection(db, "contratos"));
+          const l = [];
+          sc.forEach(c => l.push([c.id, c.data()]));
+          return l;
+        });
         const snap = await getDocs(collection(db, "ordenes"));
         const listaVisitasPendientes = [];
 
@@ -148,7 +156,7 @@
           const ordId = docSnap.id;
 
           const difunto = ord.difunto?.nombreCompleto || ord.difunto?.nombre || ord.difunto || ord.nombreDifunto || "Sepultura Familiar";
-          const cliente = ord.titular?.nombreCompleto || ord.titular?.nombre || ord.titular || ord.nombreTitular || ord.cliente || "Cliente";
+          const cliente = nombreClienteParaMostrar(ord, contratosDeOrden(contratosMap, ord, docSnap.id));
           const cementerio = ord.ubicacionSepultura?.cementerio || ord.cementerio || "Parque del Recuerdo";
           const operadorGeneral = ord.operadorAsignadoNombre || ord.operadorNombre || ord.operador || "Sin asignar";
           const ubicacion = ubicacionDeVisita(ord, cementerio); // sepultura o, si no hay, ubicación fija del cementerio (sin desplazamiento aleatorio)
