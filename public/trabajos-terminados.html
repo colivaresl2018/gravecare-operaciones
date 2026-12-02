@@ -279,6 +279,7 @@
               numeroVisita: 0,
               numeroOrden: baseOrdenId,
               etiquetaVisita: "Anulada",
+              anulada: true,
               cliente: nomCliente,
               difunto: nomDifunto,
               cementerio: cem,
@@ -454,9 +455,13 @@
           </td>
           <td class="py-3.5 px-4 font-mono text-[11px]">${formatearFecha(item.fechaTermino)}</td>
           <td class="py-3.5 px-4 text-center">
-            <span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full text-[11px]">
+            ${item.anulada
+              ? `<span class="inline-flex items-center gap-1 bg-red-100 text-red-800 font-bold px-2.5 py-1 rounded-full text-[11px]">
+              <span class="material-symbols-outlined text-xs">block</span> Anulada
+            </span>`
+              : `<span class="inline-flex items-center gap-1 bg-emerald-100 text-emerald-800 font-bold px-2.5 py-1 rounded-full text-[11px]">
               <span class="material-symbols-outlined text-xs">check_circle</span> Completada
-            </span>
+            </span>`}
           </td>
           <!-- COLUMNA OPERADOR -->
           <td class="py-3.5 px-4 text-center">
