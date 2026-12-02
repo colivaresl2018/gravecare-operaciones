@@ -17,6 +17,12 @@ export function esOrdenPagada(orden) {
 }
 
 /** true si la orden se pagó en el ambiente de integración de Transbank (orden de prueba del piloto). */
+/** true si la venta fue anulada en el backoffice (directriz B-9, spec 086): sale de las listas activas y aparece en terminadas como Anulada. */
+export function estaAnulada(orden) {
+  const a = orden && orden.anulacion;
+  return Boolean(a) && typeof a === 'object' && !Array.isArray(a) && a.estado === 'anulada';
+}
+
 export function esOrdenDePrueba(orden) {
   return Boolean(orden) && orden.modoPago === 'integracion';
 }

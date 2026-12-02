@@ -27,7 +27,8 @@ for (const p of ACTIVAS) {
   test(`086-ops · ${p}: no lista las órdenes anuladas`, () => {
     const h = leer(`public/${p}`);
     assert.match(h, /estaAnulada/, 'falta importar estaAnulada');
-    assert.match(h, /if \(!esOrdenPagada\((d|ord)\) \|\| estaAnulada\((d|ord)\)\) return;/, 'el filtro de órdenes activas no excluye las anuladas');
+    assert.match(h, /if \(!esOrdenPagada\((d|ord)\)\) return;/, 'falta la guarda original de órdenes pagadas');
+    assert.match(h, /if \(estaAnulada\((d|ord)\)\) return;/, 'el filtro de órdenes activas no excluye las anuladas');
   });
 }
 
