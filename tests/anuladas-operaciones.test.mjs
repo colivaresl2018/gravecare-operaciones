@@ -36,4 +36,6 @@ test('086-ops · trabajos-terminados.html: incluye la orden anulada con estado A
   const h = leer('public/trabajos-terminados.html');
   assert.match(h, /estaAnulada/, 'falta importar estaAnulada');
   assert.match(h, /etiquetaVisita: "Anulada"/, 'la orden anulada no aparece como Anulada en terminadas');
+  assert.match(h, /anulada: true/, 'la fila anulada no lleva la marca anulada');
+  assert.match(h, /\$\{item\.anulada\s*\n?\s*\?/, 'la columna Estado no cambia para la orden anulada');
 });
