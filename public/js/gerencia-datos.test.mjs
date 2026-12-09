@@ -132,3 +132,23 @@ test('el módulo no escribe ni toca el DOM ni importa Firebase', () => {
   const fuente = readFileSync(new URL('./gerencia-datos.js', import.meta.url), 'utf8');
   assert.doesNotMatch(fuente, /\b(setDoc|updateDoc|addDoc|deleteDoc|runTransaction|writeBatch|innerHTML|document\.|firebase)\b/);
 });
+
+// Fix Gerencia (ventas anuladas): una venta anulada en «Gastos e Ingresos» (anulacion.estado = 'anulada', spec 086 B-9) no es ingreso.
+test('ventas anuladas: no se suman (como en «Gastos e Ingresos») y entran en «no contadas»; una anulación con otro estado o malformada no excluye', () => {
+  const { filas, cobertura } = filasVentas([
+    orden('A', {}),
+    orden('ANULADA', { anulacion: { estado: 'anulada', fecha: '2026-12-09T17:20:17.357Z', motivo: 'prueba' } }),
+    orden('OTRO', { anulacion: { estado: 'pendiente' } }),
+    orden('MALA', { anulacion: 'anulada' }),
+    orden('LISTA', { anulacion: [{ estado: 'anulada' }] }),
+  ]);
+  assert.deepEqual(filas.map((f) => f.id), ['A', 'OTRO', 'MALA', 'LISTA']);
+  assert.deepEqual(cobertura, { leidas: 5, contadas: 4, sinFecha: 0, noContadas: 1 });
+});
+
+test('ventas anuladas: no cambian el neto ni el IVA acumulados de las demás', () => {
+  const { filas } = filasVentas([orden('A', { montoTotal: 119000 }), orden('ANULADA', { montoTotal: 66990, anulacion: { estado: 'anulada' } })]);
+  assert.equal(filas.reduce((s, f) => s + f.bruto, 0), 119000);
+  assert.equal(filas.reduce((s, f) => s + f.neto, 0), 100000);
+  assert.equal(filas.reduce((s, f) => s + f.iva, 0), 19000);
+});

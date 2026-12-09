@@ -10,7 +10,7 @@
  * Los imports usan la MISMA URL que ya usan las demás páginas (sin ?v= para orden-pagada.js y notas-credito.js; así el navegador
  * nunca mezcla dos copias: lección del 2026-11-27).
  */
-import { cuentaComoIngreso, fechaDelIngreso } from './orden-pagada.js';
+import { cuentaComoIngreso, estaAnulada, fechaDelIngreso } from './orden-pagada.js';
 import { desglosarBruto } from './notas-credito.js';
 import { nombrePlanDeOrden, esSpot } from './planificacion-servicios.js?v=b5'; // mismo criterio de plan y de Spot que Planificación (URL idéntica a la de esas páginas)
 
@@ -79,7 +79,8 @@ export function filasVentas(docs) {
   for (const { id, data } of docs || []) {
     cobertura.leidas++;
     const bruto = montoBruto(data);
-    if (!(bruto > 0) || !cuentaComoIngreso(data)) {
+    // Una venta anulada en «Gastos e Ingresos» (anulacion.estado = 'anulada', spec 086) no es ingreso: igual que ese libro, no se suma.
+    if (!(bruto > 0) || !cuentaComoIngreso(data) || estaAnulada(data)) {
       cobertura.noContadas++;
       continue;
     }
