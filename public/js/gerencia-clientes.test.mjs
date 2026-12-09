@@ -147,3 +147,16 @@ test('solo lectura y sin datos personales: el módulo no escribe, no toca el DOM
   assert.doesNotMatch(fuente, /\b(setDoc|updateDoc|addDoc|deleteDoc|firebase|document\.|innerHTML)\b/);
   assert.doesNotMatch(fuente, /console\.(log|info|warn|error)/, 'no imprime RUT ni nada');
 });
+
+// Fix Gerencia (ventas anuladas): un cliente cuya única compra fue anulada no es un cliente con pago real.
+test('filasClientes: una orden anulada no cuenta como cliente (se suma a «no contadas»); una anulación con otro estado no excluye', () => {
+  const { filas, cobertura } = filasClientes([
+    orden('A', { titular: { rut: '11.111.111-1', comuna: 'Maipú' } }),
+    orden('ANULADA', { titular: { rut: '12.345.678-5', comuna: 'Ñuñoa' }, anulacion: { estado: 'anulada', fecha: '2026-12-09T17:20:17.357Z' } }),
+    orden('OTRO', { titular: { rut: '9.999.999-9', comuna: 'Maipú' }, anulacion: { estado: 'pendiente' } }),
+  ]);
+  assert.deepEqual(filas.map((f) => f.id), ['A', 'OTRO']);
+  assert.equal(cobertura.leidas, 3);
+  assert.equal(cobertura.contadas, 2);
+  assert.equal(cobertura.noContadas, 1);
+});

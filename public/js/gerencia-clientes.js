@@ -8,8 +8,8 @@
  * Privacidad: el RUT solo se usa aquí, en memoria, como clave para no contar dos veces al mismo cliente. Las filas NO llevan nombre,
  * correo, teléfono ni dirección, y este módulo no imprime nada. Solo lee: no escribe, no toca el DOM ni importa Firebase.
  */
-import { cuentaComoIngreso, fechaDelIngreso } from './orden-pagada.js';
-import { aFechaIso } from './gerencia-datos.js?v=ger5';
+import { cuentaComoIngreso, estaAnulada, fechaDelIngreso } from './orden-pagada.js';
+import { aFechaIso } from './gerencia-datos.js?v=ger6';
 import { comunaConocida, comunaDeCementerio, ubicacionDeComuna } from './gerencia-comunas.js?v=ger3';
 
 export const SIN_COMUNA = 'Sin comuna';
@@ -34,7 +34,7 @@ export function filasClientes(docs) {
   const cobertura = { leidas: 0, contadas: 0, noContadas: 0, sinRut: 0, sinFecha: 0 };
   for (const { id, data } of docs || []) {
     cobertura.leidas++;
-    if (!cuentaComoIngreso(data)) {
+    if (!cuentaComoIngreso(data) || estaAnulada(data)) { // una compra anulada no hace cliente (igual que en las ventas)
       cobertura.noContadas++;
       continue;
     }
